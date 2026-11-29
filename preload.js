@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('api', {
   openPath: (target) => invoke('app:open-path', { target }),
   copyText: (text) => invoke('app:copy-text', { text }),
   pickFolder: (title) => invoke('app:pick-folder', { title }),
+  pickImage: (title) => invoke('app:pick-image', { title }),
+  pickImagePath: (file) => invoke('app:pick-image', { file }),
+  pickVideo: (title) => invoke('app:pick-video', { title }),
+  pickVideoPath: (file) => invoke('app:pick-video', { file }),
+  pickInstanceImage: (instanceId, kind) => invoke('app:pick-instance-image', { instanceId, kind }),
+  logBg: (line) => invoke('app:bg-log', { line }),
   setAutostart: (enabled) => invoke('app:set-autostart', { enabled }),
 
   window: {
@@ -85,6 +91,14 @@ contextBridge.exposeInMainWorld('api', {
     stopAll: () => invoke('game:stop-all'),
     running: (instanceId) => invoke('game:running', { instanceId }),
     diagnose: (logFile, extra) => invoke('game:diagnose', { logFile, extra }),
+    diagnoseInstance: (instanceId) => invoke('diagnose:instance', { instanceId }),
+    diagnoseLog: (instanceId) => invoke('diagnose:log', { instanceId }),
+    diagnoseFile: (file) => invoke('diagnose:file', { file }),
+    diagnoseFix: (instanceId, kind) => invoke('diagnose:fix', { instanceId, kind }),
+    shots: (instanceId) => invoke('shots:list', { instanceId }),
+    openShot: (instanceId, name) => invoke('shots:open', { instanceId, name }),
+    revealShot: (instanceId, name) => invoke('shots:reveal', { instanceId, name }),
+    removeShot: (instanceId, name) => invoke('shots:remove', { instanceId, name }),
     copyLog: (logFile) => invoke('game:copy-log', { logFile }),
   },
 
@@ -188,6 +202,8 @@ contextBridge.exposeInMainWorld('api', {
     backup: (instanceId, folder) => invoke('worlds:backup', { instanceId, folder }),
     remove: (instanceId, folder) => invoke('worlds:delete', { instanceId, folder }),
     open: (instanceId, folder) => invoke('worlds:open', { instanceId, folder }),
+    backups: (instanceId, folder) => invoke('worlds:backups', { instanceId, folder }),
+    restore: (instanceId, folder, file) => invoke('worlds:restore', { instanceId, folder, file }),
   },
 
   java: {

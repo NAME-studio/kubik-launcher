@@ -120,7 +120,7 @@ function readJson(zipPath, entryName) {
   const data = readFile(zipPath, entryName);
   if (!data) return null;
   try {
-    return JSON.parse(data.toString('utf8'));
+    return JSON.parse(data.toString('utf8').replace(/^\uFEFF/, ''));
   } catch {
     throw new Error(`Файл ${entryName} внутри ${path.basename(zipPath)} повреждён или это не JSON`);
   }
