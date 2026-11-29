@@ -317,6 +317,212 @@ window.Views.settings = (() => {
     return card;
   }
 
+  function backgroundCard() {
+    const card = UI.el('div', { class: 'card pad' });
+    card.append(UI.el('div', { class: 'card-head' }, UI.el('div', { class: 'card-title' }, UI.icon('image'), 'Фон лаунчера')));
+
+    const state = {
+      on: false, image: '', video: '', fit: 'cover', blur: 0, dim: 35,
+      ...(App.state.settings.bg || {}),
+    };
+
+    const applyAndSave = async () => {
+      App.state.settings.bg = { ...state };
+      if (window.AppBg) window.AppBg.apply(state);
+      await window.api.settings.save({ bg: { ...state } });
+    };
+
+    const body = UI.el('div', { class: 'setting-block' });
+
+    const upload = UI.el('button', { class: 'btn sm', text: 'Загрузить картинку' });
+    upload.addEventListener('click', async () => {
+      try {
+        if (window.api.logBg) window.api.logBg('card click');
+        const picked = await window.api.pickImage('Фон лаунчера');
+        const url = picked && ((picked.data && picked.data.url) || picked.url);
+        if (window.api.logBg) window.api.logBg('card picked ' + JSON.stringify({ url: Boolean(url) }));
+        if (!url) return;
+        state.on = true;
+        state.image = url;
+        state.video = '';
+        await applyAndSave();
+        if (window.api.logBg) window.api.logBg('card applied');
+      } catch (error) {
+        if (window.api.logBg) window.api.logBg('card error ' + String((error && error.message) || error));
+        if (UI.toast) UI.toast(String((error && error.message) || error), 'error');
+      }
+    });
+
+    const uploadVideo = UI.el('button', { class: 'btn sm', text: 'Загрузить видео' });
+    uploadVideo.addEventListener('click', async () => {
+      try {
+        const picked = await window.api.pickVideo('Видео для фона');
+        const url = picked && ((picked.data && picked.data.url) || picked.url);
+        if (!url) return;
+        state.on = true;
+        state.video = url;
+        state.image = '';
+        await applyAndSave();
+      } catch (error) {
+        if (UI.toast) UI.toast(String((error && error.message) || error), 'error');
+      }
+    });
+
+    const reset = UI.el('button', { class: 'btn sm ghost', text: 'Убрать фон' });
+    reset.addEventListener('click', async () => {
+      state.on = false;
+      state.image = '';
+      state.video = '';
+      await applyAndSave();
+    });
+
+    body.append(UI.el('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } }, upload, uploadVideo, reset));
+
+    body.append(sliderRow('Размытие', 0, 24, 1, Number(state.blur) || 0, ' px', async (value) => {
+      state.blur = value;
+      await applyAndSave();
+    }));
+
+    body.append(sliderRow('Затемнение', 0, 80, 5, Number(state.dim) || 0, ' %', async (value) => {
+      state.dim = value;
+      await applyAndSave();
+    }));
+
+    const fits = UI.el('div', { class: 'row', style: { gap: '6px' } });
+    for (const [key, label] of [['cover', 'Заполнить'], ['contain', 'Вписать'], ['stretch', 'Растянуть']]) {
+      const btn = UI.el('button', { class: 'btn sm' + (state.fit === key ? ' primary' : ''), text: label });
+      btn.addEventListener('click', async () => {
+        state.fit = key;
+        [...fits.children].forEach((node) => node.classList.remove('primary'));
+        btn.classList.add('primary');
+        await applyAndSave();
+      });
+      fits.append(btn);
+    }
+    body.append(UI.el('div', { class: 'field' }, UI.el('label', {}, 'Вписывание'), fits));
+
+    body.append(switchRow('Показывать фон', 'Картинка или пресет за интерфейсом', state.on, async (value) => {
+      state.on = value;
+      await applyAndSave();
+    }));
+
+    card.append(body);
+    return card;
+  }
+
+  function winterCard() {
+    const card = UI.el('div', { class: 'card pad' });
+    card.append(UI.el('div', { class: 'card-head' }, UI.el('div', { class: 'card-title' }, UI.icon('sparkles'), 'Зимняя тема')));
+
+    const state = { ...((window.Winter && window.Winter.defaults) || {}), ...(App.state.settings.winter || {}) };
+    let enabled = Boolean(App.state.settings.winterTheme);
+
+    const saveAll = async () => {
+      App.state.settings.winterTheme = enabled;
+      App.state.settings.winter = { ...state };
+      await window.api.settings.save({ winterTheme: enabled, winter: { ...state } });
+    };
+
+    const apply = () => {
+      if (!window.Winter) return;
+      if (enabled) window.Winter.start(state);
+      else window.Winter.stop();
+    };
+
+    const body = UI.el('div', { class: 'setting-block' });
+    body.append(
+      switchRow('Включить зимнюю тему', 'Снег и гирлянды поверх интерфейса', enabled, async (value) => {
+        enabled = value;
+        try {
+          apply();
+        } catch {
+          /* снег не должен мешать сохранению */
+        }
+        await saveAll();
+        parts.style.opacity = enabled ? '1' : '0.45';
+        parts.style.pointerEvents = enabled ? '' : 'none';
+      }),
+      switchRow(
+        'Включать зимой автоматически',
+        'С 1 декабря по 1 марта тема запускается сама',
+        App.state.settings.winterAuto !== false,
+        async (value) => {
+          App.state.settings.winterAuto = value;
+          await window.api.settings.save({ winterAuto: value });
+        },
+      ),
+    );
+
+    const parts = UI.el('div', { class: 'setting-block' });
+
+    const partSwitch = (title, key, hint) =>
+      switchRow(title, hint, state[key] !== false, async (value) => {
+        state[key] = value;
+        if (window.Winter) window.Winter.update(state);
+        await saveAll();
+      });
+
+    parts.append(partSwitch('Снег', 'snow', 'Снежинки летят по окну и реагируют на курсор'));
+    parts.append(partSwitch('Гирлянды', 'garlands', 'Верёвка с лампочками качается от движения мыши'));
+
+    const colors = UI.el('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } });
+    for (const color of ['#ffd166', '#ff6b6b', '#7ee787', '#6cb2ff', '#c9a6ff']) {
+      const dot = UI.el('button', { class: 'btn sm', title: color, style: { width: '32px', padding: '0', background: color, border: '1px solid rgba(255,255,255,0.2)' } });
+      dot.addEventListener('click', async () => {
+        state.color = color;
+        if (window.Winter) window.Winter.update(state);
+        await saveAll();
+      });
+      colors.append(dot);
+    }
+    parts.append(UI.el('div', { class: 'field' }, UI.el('label', {}, 'Цвет гирлянды'), colors));
+
+    const slider = (label, key, min, max, step) => {
+      const value = UI.el('span', { class: 'tiny muted', text: String(state[key]) });
+      const input = UI.el('input', {
+        class: 'slider',
+        type: 'range',
+        min,
+        max,
+        step,
+        value: state[key],
+        oninput: (event) => {
+          state[key] = Number(event.target.value);
+          value.textContent = String(state[key]);
+          input.style.setProperty('--ratio', String((Number(event.target.value) - Number(min)) / (Number(max) - Number(min))));
+          if (window.Winter) window.Winter.update(state);
+        },
+        onchange: saveAll,
+      });
+      input.style.setProperty('--ratio', String((Number(input.value) - Number(min)) / (Number(max) - Number(min))));
+      return UI.el('div', { class: 'field' }, UI.el('label', {}, label), input, value);
+    };
+
+    parts.append(slider('Яркость', 'brightness', 0.2, 2, 0.1));
+    parts.append(slider('Скорость мигания', 'speed', 0.3, 3, 0.1));
+    parts.append(slider('Плотность лампочек', 'density', 6, 32, 1));
+
+    const mode = UI.el('select', { class: 'select' });
+    for (const [value, label] of [['steady', 'Ровный свет'], ['breath', 'Дыхание'], ['blink', 'Мигание'], ['chase', 'Бегущие огни']]) {
+      mode.append(UI.el('option', { value, text: label }));
+    }
+    mode.value = state.mode || 'breath';
+    mode.addEventListener('change', async () => {
+      state.mode = mode.value;
+      if (window.Winter) window.Winter.update(state);
+      await saveAll();
+    });
+    parts.append(UI.el('div', { class: 'field' }, UI.el('label', {}, 'Режим'), mode));
+
+    if (!enabled) {
+      parts.style.opacity = '0.45';
+      parts.style.pointerEvents = 'none';
+    }
+
+    card.append(body, parts);
+    return card;
+  }
+
   function discordCard() {
     const card = UI.el('div', { class: 'card pad' });
     card.append(UI.el('div', { class: 'card-head' }, UI.el('div', { class: 'card-title' }, UI.icon('users'), 'Discord')));
@@ -811,6 +1017,8 @@ window.Views.settings = (() => {
             { node: updateCard(), weight: 4 },
             { node: filesCard(), weight: 4 },
             { node: appearanceCard(), weight: 4 },
+            { node: backgroundCard(), weight: 4 },
+        { node: winterCard(), weight: 4 },
             { node: diagnoseCard(), weight: 3 },
           ],
         },

@@ -1,12 +1,19 @@
-﻿'use strict';
+'use strict';
 
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu, Tray, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { pathToFileURL } = require('url');
 
 app.setName('Kubik Launcher');
 app.setAppUserModelId('com.kubik.launcher');
+
+function bgLog(line) {
+  try {
+    fs.appendFileSync(path.join(USER_DATA, 'bg.log'), new Date().toISOString() + ' ' + line + '\n');
+  } catch {}
+}
 
 const START_AT = Date.now();
 function markTiming(name) {
@@ -35,6 +42,8 @@ const translate = require('./src/main/translate');
 const javaManager = require('./src/main/java');
 const gameOptions = require('./src/main/options');
 const crash = require('./src/main/crash');
+const diagnose = require('./src/main/diagnose');
+const shots = require('./src/main/shots');
 const packs = require('./src/main/packs');
 const worlds = require('./src/main/worlds');
 const serverPing = require('./src/main/servers');
@@ -57,7 +66,7 @@ function moveIfFree(from, to) {
   try {
     if (exists(from) && !exists(to)) fs.renameSync(from, to);
   } catch {
-    /* миграция не критична */
+    /* Р СР С‘Р С–РЎР‚Р В°РЎвЂ Р С‘РЎРЏ Р Р…Р Вµ Р С”РЎР‚Р С‘РЎвЂљР С‘РЎвЂЎР Р…Р В° */
   }
 }
 
@@ -124,22 +133,22 @@ function migrateLegacyLayout() {
 }
 
 const GUIDE = [
-  'Kubik Launcher — папка лаунчера',
+  'Kubik Launcher РІР‚вЂќ Р С—Р В°Р С—Р С”Р В° Р В»Р В°РЎС“Р Р…РЎвЂЎР ВµРЎР‚Р В°',
   '================================',
   '',
-  'versions   — сборки Minecraft: каждая в своей папке (моды, resourcepacks,',
-  '             shaderpacks, saves, config, instance.json) и файлы версий игры.',
-  'libraries  — общие библиотеки для всех сборок (скачиваются один раз).',
-  'assets     — звуки, языки и ресурсы Minecraft.',
-  'runtime    — Java, которую лаунчер скачал сам.',
-  'cache      — временные загрузки (можно удалять).',
-  'skins      — skins/<id>.png — скины офлайн-аккаунтов.',
-  'logs       — логи запусков игры.',
-  'config.json    — настройки лаунчера.',
-  'accounts.json  — аккаунты (ник, токены). Ничего удалять не нужно.',
+  'versions   РІР‚вЂќ РЎРѓР В±Р С•РЎР‚Р С”Р С‘ Minecraft: Р С”Р В°Р В¶Р Т‘Р В°РЎРЏ Р Р† РЎРѓР Р†Р С•Р ВµР в„– Р С—Р В°Р С—Р С”Р Вµ (Р СР С•Р Т‘РЎвЂ№, resourcepacks,',
+  '             shaderpacks, saves, config, instance.json) Р С‘ РЎвЂћР В°Р в„–Р В»РЎвЂ№ Р Р†Р ВµРЎР‚РЎРѓР С‘Р в„– Р С‘Р С–РЎР‚РЎвЂ№.',
+  'libraries  РІР‚вЂќ Р С•Р В±РЎвЂ°Р С‘Р Вµ Р В±Р С‘Р В±Р В»Р С‘Р С•РЎвЂљР ВµР С”Р С‘ Р Т‘Р В»РЎРЏ Р Р†РЎРѓР ВµРЎвЂ¦ РЎРѓР В±Р С•РЎР‚Р С•Р С” (РЎРѓР С”Р В°РЎвЂЎР С‘Р Р†Р В°РЎР‹РЎвЂљРЎРѓРЎРЏ Р С•Р Т‘Р С‘Р Р… РЎР‚Р В°Р В·).',
+  'assets     РІР‚вЂќ Р В·Р Р†РЎС“Р С”Р С‘, РЎРЏР В·РЎвЂ№Р С”Р С‘ Р С‘ РЎР‚Р ВµРЎРѓРЎС“РЎР‚РЎРѓРЎвЂ№ Minecraft.',
+  'runtime    РІР‚вЂќ Java, Р С”Р С•РЎвЂљР С•РЎР‚РЎС“РЎР‹ Р В»Р В°РЎС“Р Р…РЎвЂЎР ВµРЎР‚ РЎРѓР С”Р В°РЎвЂЎР В°Р В» РЎРѓР В°Р С.',
+  'cache      РІР‚вЂќ Р Р†РЎР‚Р ВµР СР ВµР Р…Р Р…РЎвЂ№Р Вµ Р В·Р В°Р С–РЎР‚РЎС“Р В·Р С”Р С‘ (Р СР С•Р В¶Р Р…Р С• РЎС“Р Т‘Р В°Р В»РЎРЏРЎвЂљРЎРЉ).',
+  'skins      РІР‚вЂќ skins/<id>.png РІР‚вЂќ РЎРѓР С”Р С‘Р Р…РЎвЂ№ Р С•РЎвЂћР В»Р В°Р в„–Р Р…-Р В°Р С”Р С”Р В°РЎС“Р Р…РЎвЂљР С•Р Р†.',
+  'logs       РІР‚вЂќ Р В»Р С•Р С–Р С‘ Р В·Р В°Р С—РЎС“РЎРѓР С”Р С•Р Р† Р С‘Р С–РЎР‚РЎвЂ№.',
+  'config.json    РІР‚вЂќ Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р в„–Р С”Р С‘ Р В»Р В°РЎС“Р Р…РЎвЂЎР ВµРЎР‚Р В°.',
+  'accounts.json  РІР‚вЂќ Р В°Р С”Р С”Р В°РЎС“Р Р…РЎвЂљРЎвЂ№ (Р Р…Р С‘Р С”, РЎвЂљР С•Р С”Р ВµР Р…РЎвЂ№). Р СњР С‘РЎвЂЎР ВµР С–Р С• РЎС“Р Т‘Р В°Р В»РЎРЏРЎвЂљРЎРЉ Р Р…Р Вµ Р Р…РЎС“Р В¶Р Р…Р С•.',
   '',
-  'Чтобы начать: откройте лаунчер, выберите ник или войдите через Ely.by,',
-  'создайте сборку и нажмите «Играть».',
+  'Р В§РЎвЂљР С•Р В±РЎвЂ№ Р Р…Р В°РЎвЂЎР В°РЎвЂљРЎРЉ: Р С•РЎвЂљР С”РЎР‚Р С•Р в„–РЎвЂљР Вµ Р В»Р В°РЎС“Р Р…РЎвЂЎР ВµРЎР‚, Р Р†РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р Р…Р С‘Р С” Р С‘Р В»Р С‘ Р Р†Р С•Р в„–Р Т‘Р С‘РЎвЂљР Вµ РЎвЂЎР ВµРЎР‚Р ВµР В· Ely.by,',
+  'РЎРѓР С•Р В·Р Т‘Р В°Р в„–РЎвЂљР Вµ РЎРѓР В±Р С•РЎР‚Р С”РЎС“ Р С‘ Р Р…Р В°Р В¶Р СР С‘РЎвЂљР Вµ Р’В«Р ВР С–РЎР‚Р В°РЎвЂљРЎРЉР’В».',
 ].join('\r\n');
 
 function writeGuide(root) {
@@ -147,7 +156,7 @@ function writeGuide(root) {
     const file = path.join(root, 'README.txt');
     if (!exists(file)) fs.writeFileSync(file, GUIDE, 'utf8');
   } catch {
-    /* не критично */
+    /* Р Р…Р Вµ Р С”РЎР‚Р С‘РЎвЂљР С‘РЎвЂЎР Р…Р С• */
   }
 }
 
@@ -206,7 +215,7 @@ function setTaskbarProgress(value) {
   try {
     mainWindow.setProgressBar(value);
   } catch {
-    /* окно могло закрыться */
+    /* Р С•Р С”Р Р…Р С• Р СР С•Р С–Р В»Р С• Р В·Р В°Р С”РЎР‚РЎвЂ№РЎвЂљРЎРЉРЎРѓРЎРЏ */
   }
 }
 
@@ -226,7 +235,7 @@ function progressFor(instanceId, channel = 'install:progress') {
 
 const iconPath = path.join(__dirname, 'build', 'icon.png');
 
-// Номер версии берётся из package.json целиком: бета — это суффикс вида 1.3.0-beta.1.
+// Р СњР С•Р СР ВµРЎР‚ Р Р†Р ВµРЎР‚РЎРѓР С‘Р С‘ Р В±Р ВµРЎР‚РЎвЂРЎвЂљРЎРѓРЎРЏ Р С‘Р В· package.json РЎвЂ Р ВµР В»Р С‘Р С”Р С•Р С: Р В±Р ВµРЎвЂљР В° РІР‚вЂќ РЎРЊРЎвЂљР С• РЎРѓРЎС“РЎвЂћРЎвЂћР С‘Р С”РЎРѓ Р Р†Р С‘Р Т‘Р В° 1.3.0-beta.1.
 function versionLabel() {
   return app.getVersion();
 }
@@ -265,15 +274,15 @@ function createTray() {
     const instance = lastInstance();
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Открыть Kubik Launcher', click: () => showWindow() },
+        { label: 'Р С›РЎвЂљР С”РЎР‚РЎвЂ№РЎвЂљРЎРЉ Kubik Launcher', click: () => showWindow() },
         {
-          label: instance ? `Запустить «${instance.name}»` : 'Запустить сборку',
+          label: instance ? `Р вЂ”Р В°Р С—РЎС“РЎРѓРЎвЂљР С‘РЎвЂљРЎРЉ Р’В«${instance.name}Р’В»` : 'Р вЂ”Р В°Р С—РЎС“РЎРѓРЎвЂљР С‘РЎвЂљРЎРЉ РЎРѓР В±Р С•РЎР‚Р С”РЎС“',
           enabled: Boolean(instance),
           click: () => launchLastFromTray(),
         },
         { type: 'separator' },
         {
-          label: 'Выход',
+          label: 'Р вЂ™РЎвЂ№РЎвЂ¦Р С•Р Т‘',
           click: () => {
             quitting = true;
             app.quit();
@@ -406,7 +415,7 @@ function createWindow() {
             const images = Array.from(page.querySelectorAll('img'));
             const pending = images.filter((img) => !img.complete || img.naturalWidth === 0).length;
             const text = page.textContent || '';
-            const loading = /Загружаю|Загрузка|Подождите|Ищу|Loading/.test(text);
+            const loading = /Р вЂ”Р В°Р С–РЎР‚РЎС“Р В¶Р В°РЎР‹|Р вЂ”Р В°Р С–РЎР‚РЎС“Р В·Р С”Р В°|Р СџР С•Р Т‘Р С•Р В¶Р Т‘Р С‘РЎвЂљР Вµ|Р ВРЎвЂ°РЎС“|Loading/.test(text);
             return {
               ok: !busy && !pending && !loading,
               length: text.length,
@@ -432,7 +441,7 @@ function createWindow() {
           await new Promise((resolve) => setTimeout(resolve, 1200));
           const image = await mainWindow.webContents.capturePage();
           fs.writeFileSync(path.join(dir, `shot-${route}.png`), image.toPNG());
-          console.log('[shot]', route, state.ok ? 'ready' : 'timeout', `${state.length} симв.`);
+          console.log('[shot]', route, state.ok ? 'ready' : 'timeout', `${state.length} РЎРѓР С‘Р СР Р†.`);
         } catch (error) {
           console.log('[shot-error]', route, error.message);
         }
@@ -454,7 +463,7 @@ function createWindow() {
       console.log('[render-process-gone]', JSON.stringify(details));
     });
     setTimeout(() => {
-      console.log('[smoke] завершение');
+      console.log('[smoke] Р В·Р В°Р Р†Р ВµРЎР‚РЎв‚¬Р ВµР Р…Р С‘Р Вµ');
       quitting = true;
       app.quit();
     }, limit);
@@ -528,7 +537,7 @@ function registerIpc() {
   ipcMain.handle(
     'app:firebase-auth',
     wrap(async () => {
-      // Ошибку пробрасываем — обёртка wrap сама вернёт {ok:false,error}, без двойного ok.
+      // Р С›РЎв‚¬Р С‘Р В±Р С”РЎС“ Р С—РЎР‚Р С•Р В±РЎР‚Р В°РЎРѓРЎвЂ№Р Р†Р В°Р ВµР С РІР‚вЂќ Р С•Р В±РЎвЂРЎР‚РЎвЂљР С”Р В° wrap РЎРѓР В°Р СР В° Р Р†Р ВµРЎР‚Р Р…РЎвЂРЎвЂљ {ok:false,error}, Р В±Р ВµР В· Р Т‘Р Р†Р С•Р в„–Р Р…Р С•Р С–Р С• ok.
       const session = await firebaseAuth.ensureSession();
       return { uid: session.uid || '' };
     }),
@@ -554,13 +563,127 @@ function registerIpc() {
     'app:pick-folder',
     wrap(async ({ title }) => {
       const result = await dialog.showOpenDialog(mainWindow, {
-        title: title || 'Выберите папку',
+        title: title || 'Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р С—Р В°Р С—Р С”РЎС“',
         properties: ['openDirectory', 'createDirectory'],
       });
       return result.canceled ? null : result.filePaths[0];
     }),
   );
 
+  ipcMain.handle(
+    'app:pick-image',
+    wrap(async ({ title, file: forced } = {}) => {
+      try {
+        bgLog('start forced=' + Boolean(forced));
+        let file = forced;
+
+        if (!file) {
+          const result = await dialog.showOpenDialog(mainWindow, {
+            title: title || 'Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р С”Р В°РЎР‚РЎвЂљР С‘Р Р…Р С”РЎС“',
+            properties: ['openFile'],
+            filters: [{ name: 'Р С™Р В°РЎР‚РЎвЂљР С‘Р Р…Р С”Р С‘', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+          });
+          bgLog('dialog canceled=' + result.canceled + ' count=' + (result.filePaths || []).length);
+          if (result.canceled || !result.filePaths[0]) return null;
+          file = result.filePaths[0];
+        } else if (!process.env.KUBIK_BG_TEST) {
+          throw new Error('Р СћР ВµРЎРѓРЎвЂљР С•Р Р†РЎвЂ№Р в„– Р С—РЎС“РЎвЂљРЎРЉ Р Р†РЎвЂ№Р С”Р В»РЎР‹РЎвЂЎР ВµР Р…');
+        }
+
+        bgLog('file ' + file);
+        const stat = await fs.promises.stat(file);
+        bgLog('size ' + stat.size);
+        if (stat.size > 25 * 1024 * 1024) throw new Error('Р С™Р В°РЎР‚РЎвЂљР С‘Р Р…Р С”Р В° Р В±Р С•Р В»РЎРЉРЎв‚¬Р Вµ 25 Р СљР вЂ');
+
+        const ext = path.extname(file).toLowerCase() || '.jpg';
+        const target = path.join(USER_DATA, 'background' + ext);
+        await fs.promises.mkdir(path.dirname(target), { recursive: true });
+        await fs.promises.copyFile(file, target);
+
+        const url = pathToFileURL(target).href;
+        bgLog('copied ok ' + url);
+        return { url };
+      } catch (error) {
+        bgLog('error ' + String((error && error.message) || error));
+        throw error;
+      }
+    }),
+  );
+
+  ipcMain.handle(
+    'app:pick-video',
+    wrap(async ({ title, file: forced } = {}) => {
+      try {
+        bgLog('video start forced=' + Boolean(forced));
+        let file = forced;
+
+        if (!file) {
+          const result = await dialog.showOpenDialog(mainWindow, {
+            title: title || 'Р вЂ™РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р Р†Р С‘Р Т‘Р ВµР С•',
+            properties: ['openFile'],
+            filters: [{ name: 'Р вЂ™Р С‘Р Т‘Р ВµР С•', extensions: ['mp4', 'webm', 'ogg', 'mov', 'm4v'] }],
+          });
+          bgLog('video dialog canceled=' + result.canceled);
+          if (result.canceled || !result.filePaths[0]) return null;
+          file = result.filePaths[0];
+        } else if (!process.env.KUBIK_BG_TEST) {
+          throw new Error('Р СћР ВµРЎРѓРЎвЂљР С•Р Р†РЎвЂ№Р в„– Р С—РЎС“РЎвЂљРЎРЉ Р Р†РЎвЂ№Р С”Р В»РЎР‹РЎвЂЎР ВµР Р…');
+        }
+
+        const stat = await fs.promises.stat(file);
+        if (stat.size > 200 * 1024 * 1024) throw new Error('Р вЂ™Р С‘Р Т‘Р ВµР С• Р В±Р С•Р В»РЎРЉРЎв‚¬Р Вµ 200 Р СљР вЂ');
+
+        const ext = path.extname(file).toLowerCase() || '.mp4';
+        const target = path.join(USER_DATA, 'background-video' + ext);
+        await fs.promises.mkdir(path.dirname(target), { recursive: true });
+        await fs.promises.copyFile(file, target);
+        bgLog('video copied ok');
+        return { url: pathToFileURL(target).href };
+      } catch (error) {
+        bgLog('video error ' + String((error && error.message) || error));
+        throw error;
+      }
+    }),
+  );
+
+  ipcMain.handle(
+    'app:pick-instance-image',
+    wrap(async ({ instanceId, kind } = {}) => {
+      if (!instanceId) throw new Error('Р СњР Вµ РЎС“Р С”Р В°Р В·Р В°Р Р…Р В° РЎРѓР В±Р С•РЎР‚Р С”Р В°');
+
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: kind === 'icon' ? 'Р ВР С”Р С•Р Р…Р С”Р В° РЎРѓР В±Р С•РЎР‚Р С”Р С‘' : 'Р С›Р В±Р В»Р С•Р В¶Р С”Р В° РЎРѓР В±Р С•РЎР‚Р С”Р С‘',
+        properties: ['openFile'],
+        filters: [{ name: 'Р С™Р В°РЎР‚РЎвЂљР С‘Р Р…Р С”Р С‘', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+
+      const file = result.filePaths[0];
+      const stat = await fs.promises.stat(file);
+      if (stat.size > 15 * 1024 * 1024) throw new Error('Р С™Р В°РЎР‚РЎвЂљР С‘Р Р…Р С”Р В° Р В±Р С•Р В»РЎРЉРЎв‚¬Р Вµ 15 Р СљР вЂ');
+
+      const safeKind = kind === 'icon' ? 'icon' : 'cover';
+      const safeId = String(instanceId).replace(/[^\w-]/g, '');
+      const ext = path.extname(file).toLowerCase() || '.png';
+      const dir = path.join(USER_DATA, 'instance-assets');
+      await fs.promises.mkdir(dir, { recursive: true });
+
+      for (const name of await fs.promises.readdir(dir)) {
+        if (name.startsWith(safeId + '-' + safeKind + '.')) {
+          await fs.promises.unlink(path.join(dir, name)).catch(() => {});
+        }
+      }
+
+      const target = path.join(dir, safeId + '-' + safeKind + ext);
+      await fs.promises.copyFile(file, target);
+      return { url: pathToFileURL(target).href };
+    }),
+  );
+
+  ipcMain.handle('app:bg-log', wrap(async ({ line } = {}) => {
+    bgLog('renderer ' + String(line));
+    return true;
+  }));
   ipcMain.handle('window:minimize', wrap(() => mainWindow && mainWindow.minimize()));
   ipcMain.handle(
     'window:maximize',
@@ -586,7 +709,7 @@ function registerIpc() {
       } else {
         store.saveSettings(patch);
       }
-      // Сменили проект или ключ Firebase — старый токен чужой сессии больше не годится.
+      // Р РЋР СР ВµР Р…Р С‘Р В»Р С‘ Р С—РЎР‚Р С•Р ВµР С”РЎвЂљ Р С‘Р В»Р С‘ Р С”Р В»РЎР‹РЎвЂЎ Firebase РІР‚вЂќ РЎРѓРЎвЂљР В°РЎР‚РЎвЂ№Р в„– РЎвЂљР С•Р С”Р ВµР Р… РЎвЂЎРЎС“Р В¶Р С•Р в„– РЎРѓР ВµРЎРѓРЎРѓР С‘Р С‘ Р В±Р С•Р В»РЎРЉРЎв‚¬Р Вµ Р Р…Р Вµ Р С–Р С•Р Т‘Р С‘РЎвЂљРЎРѓРЎРЏ.
       if (
         (patch.firebaseApiKey !== undefined && patch.firebaseApiKey !== previous.firebaseApiKey) ||
         (patch.firebaseProjectId !== undefined && patch.firebaseProjectId !== previous.firebaseProjectId)
@@ -649,14 +772,14 @@ function registerIpc() {
       try {
         gameOptions.ensureOnboardingSkipped(created.id);
       } catch {
-        /* профиль ещё не создан — допишем настройки при запуске */
+        /* Р С—РЎР‚Р С•РЎвЂћР С‘Р В»РЎРЉ Р ВµРЎвЂ°РЎвЂ Р Р…Р Вµ РЎРѓР С•Р В·Р Т‘Р В°Р Р… РІР‚вЂќ Р Т‘Р С•Р С—Р С‘РЎв‚¬Р ВµР С Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р в„–Р С”Р С‘ Р С—РЎР‚Р С‘ Р В·Р В°Р С—РЎС“РЎРѓР С”Р Вµ */
       }
       const globals = store.getSettings().globalOptions;
       if (store.getSettings().syncGameOptions !== false && globals && Object.keys(globals).length) {
         try {
           gameOptions.write(created.id, globals);
         } catch {
-          /* настройки не критичны для создания */
+          /* Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р в„–Р С”Р С‘ Р Р…Р Вµ Р С”РЎР‚Р С‘РЎвЂљР С‘РЎвЂЎР Р…РЎвЂ№ Р Т‘Р В»РЎРЏ РЎРѓР С•Р В·Р Т‘Р В°Р Р…Р С‘РЎРЏ */
         }
       }
       return created;
@@ -664,13 +787,13 @@ function registerIpc() {
   );
   ipcMain.handle('instances:update', wrap(({ id, patch }) => instances.updateInstance(id, patch)));
   ipcMain.handle('instances:delete', wrap(async ({ id }) => {
-    if (launcher.isRunning(id)) throw new Error('Сначала закройте игру — сборка запущена');
+    if (launcher.isRunning(id)) throw new Error('Р РЋР Р…Р В°РЎвЂЎР В°Р В»Р В° Р В·Р В°Р С”РЎР‚Р С•Р в„–РЎвЂљР Вµ Р С‘Р С–РЎР‚РЎС“ РІР‚вЂќ РЎРѓР В±Р С•РЎР‚Р С”Р В° Р В·Р В°Р С—РЎС“РЎвЂ°Р ВµР Р…Р В°');
     const instance = instances.readInstance(id);
     if (instance && instance.sharedPack) {
       try {
         await friends.leavePack({ packId: instance.sharedPack });
       } catch {
-        /* облако недоступно — удаляем локально */
+        /* Р С•Р В±Р В»Р В°Р С”Р С• Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р Р…Р С• РІР‚вЂќ РЎС“Р Т‘Р В°Р В»РЎРЏР ВµР С Р В»Р С•Р С”Р В°Р В»РЎРЉР Р…Р С• */
       }
     }
     const removed = instances.deleteInstance(id);
@@ -683,7 +806,7 @@ function registerIpc() {
     'instances:repair',
     wrap(async ({ id }) => {
       const instance = instances.readInstance(id);
-      if (!instance) throw new Error('Сборка не найдена');
+      if (!instance) throw new Error('Р РЋР В±Р С•РЎР‚Р С”Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°');
       const profileVersion = await instances.ensureProfile(instance, () => {});
       const result = await mojang.installVersion(profileVersion, { verify: true });
       return { profileVersion, id: result.id };
@@ -707,7 +830,7 @@ function registerIpc() {
             try {
               gameOptions.write(instance.id, clean);
             } catch {
-              /* сборку могли удалить — пропускаем */
+              /* РЎРѓР В±Р С•РЎР‚Р С”РЎС“ Р СР С•Р С–Р В»Р С‘ РЎС“Р Т‘Р В°Р В»Р С‘РЎвЂљРЎРЉ РІР‚вЂќ Р С—РЎР‚Р С•Р С—РЎС“РЎРѓР С”Р В°Р ВµР С */
             }
           }
         }
@@ -720,16 +843,18 @@ function registerIpc() {
   ipcMain.handle('worlds:backup', wrap(({ instanceId, folder }) => worlds.backup(instanceId, folder)));
   ipcMain.handle('worlds:delete', wrap(({ instanceId, folder }) => worlds.remove(instanceId, folder)));
   ipcMain.handle('worlds:open', wrap(({ instanceId, folder }) => shell.openPath(worlds.openFolder(instanceId, folder))));
+  ipcMain.handle('worlds:backups', wrap(({ instanceId, folder }) => worlds.listBackups(instanceId, folder)));
+  ipcMain.handle('worlds:restore', wrap(({ instanceId, folder, file }) => worlds.restore(instanceId, folder, file)));
   ipcMain.handle(
     'instances:export',
     wrap(async ({ id, withSaves }) => {
       const instance = instances.readInstance(id);
-      if (!instance) throw new Error('Сборка не найдена');
+      if (!instance) throw new Error('Р РЋР В±Р С•РЎР‚Р С”Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°');
       const safeName = String(instance.name).replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 40) || 'sborka';
       const result = await dialog.showSaveDialog(mainWindow, {
-        title: 'Экспорт сборки',
+        title: 'Р В­Р С”РЎРѓР С—Р С•РЎР‚РЎвЂљ РЎРѓР В±Р С•РЎР‚Р С”Р С‘',
         defaultPath: path.join(app.getPath('downloads'), `${safeName}.zip`),
-        filters: [{ name: 'Архив сборки', extensions: ['zip'] }],
+        filters: [{ name: 'Р С’РЎР‚РЎвЂ¦Р С‘Р Р† РЎРѓР В±Р С•РЎР‚Р С”Р С‘', extensions: ['zip'] }],
       });
       if (result.canceled || !result.filePath) return null;
       return instances.exportInstance(id, result.filePath, { withSaves: Boolean(withSaves) });
@@ -739,8 +864,8 @@ function registerIpc() {
     'instances:import',
     wrap(async () => {
       const result = await dialog.showOpenDialog(mainWindow, {
-        title: 'Импорт сборки или модпака',
-        filters: [{ name: 'Архив сборки или модпака', extensions: ['zip', 'mrpack'] }],
+        title: 'Р ВР СР С—Р С•РЎР‚РЎвЂљ РЎРѓР В±Р С•РЎР‚Р С”Р С‘ Р С‘Р В»Р С‘ Р СР С•Р Т‘Р С—Р В°Р С”Р В°',
+        filters: [{ name: 'Р С’РЎР‚РЎвЂ¦Р С‘Р Р† РЎРѓР В±Р С•РЎР‚Р С”Р С‘ Р С‘Р В»Р С‘ Р СР С•Р Т‘Р С—Р В°Р С”Р В°', extensions: ['zip', 'mrpack'] }],
         properties: ['openFile'],
       });
       if (result.canceled || !result.filePaths.length) return null;
@@ -777,7 +902,7 @@ function registerIpc() {
     'game:install',
     wrap(async ({ instanceId }) => {
       const instance = instances.readInstance(instanceId);
-      if (!instance) throw new Error('Сборка не найдена');
+      if (!instance) throw new Error('Р РЋР В±Р С•РЎР‚Р С”Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°');
       const progress = progressFor(instanceId);
       const versionId = await instances.ensureProfile(instance, progress, { verify: true });
       return { versionId };
@@ -788,7 +913,7 @@ function registerIpc() {
     'game:launch',
     wrap(async ({ instanceId, server }) => {
       const instance = instances.readInstance(instanceId);
-      if (!instance) throw new Error('Сборка не найдена');
+      if (!instance) throw new Error('Р РЋР В±Р С•РЎР‚Р С”Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°');
       const extraGameArgs = [];
       if (server) {
         const raw = String(server).trim();
@@ -801,13 +926,13 @@ function registerIpc() {
       if (activeIds.length) {
         const active = instances.readInstance(activeIds[0]);
         const activeName = active ? active.name : activeIds[0];
-        const busy = new Error(`Уже запущена сборка «${activeName}». Закройте её, чтобы играть в другую.`);
+        const busy = new Error(`Р Р€Р В¶Р Вµ Р В·Р В°Р С—РЎС“РЎвЂ°Р ВµР Р…Р В° РЎРѓР В±Р С•РЎР‚Р С”Р В° Р’В«${activeName}Р’В». Р вЂ”Р В°Р С”РЎР‚Р С•Р в„–РЎвЂљР Вµ Р ВµРЎвЂ, РЎвЂЎРЎвЂљР С•Р В±РЎвЂ№ Р С‘Р С–РЎР‚Р В°РЎвЂљРЎРЉ Р Р† Р Т‘РЎР‚РЎС“Р С–РЎС“РЎР‹.`);
         busy.code = 'another-running';
         busy.meta = { instanceId: activeIds[0], instanceName: activeName };
         throw busy;
       }
       let account = store.currentAccount();
-      if (!account) throw new Error('Сначала выберите аккаунт — офлайн, Ely.by или Microsoft');
+      if (!account) throw new Error('Р РЋР Р…Р В°РЎвЂЎР В°Р В»Р В° Р Р†РЎвЂ№Р В±Р ВµРЎР‚Р С‘РЎвЂљР Вµ Р В°Р С”Р С”Р В°РЎС“Р Р…РЎвЂљ РІР‚вЂќ Р С•РЎвЂћР В»Р В°Р в„–Р Р…, Ely.by Р С‘Р В»Р С‘ Microsoft');
       const authStart = Date.now();
       let offlineMode = false;
       try {
@@ -822,7 +947,7 @@ function registerIpc() {
         offlineMode = true;
         emit('launch:log', {
           instanceId,
-          text: 'Нет связи с сервером входа — запускаю на сохранённом аккаунте (офлайн).',
+          text: 'Р СњР ВµРЎвЂљ РЎРѓР Р†РЎРЏР В·Р С‘ РЎРѓ РЎРѓР ВµРЎР‚Р Р†Р ВµРЎР‚Р С•Р С Р Р†РЎвЂ¦Р С•Р Т‘Р В° РІР‚вЂќ Р В·Р В°Р С—РЎС“РЎРѓР С”Р В°РЎР‹ Р Р…Р В° РЎРѓР С•РЎвЂ¦РЎР‚Р В°Р Р…РЎвЂР Р…Р Р…Р С•Р С Р В°Р С”Р С”Р В°РЎС“Р Р…РЎвЂљР Вµ (Р С•РЎвЂћР В»Р В°Р в„–Р Р…).',
           stream: 'stderr',
         });
       }
@@ -853,8 +978,8 @@ function registerIpc() {
         if (isNetworkError(error)) {
           const friendly = new Error(
             offlineMode
-              ? 'Нет интернета, а часть файлов сборки ещё не скачана. Подключитесь к сети один раз, чтобы докачать файлы.'
-              : 'Нет связи с серверами Minecraft. Проверьте интернет и попробуйте снова.',
+              ? 'Р СњР ВµРЎвЂљ Р С‘Р Р…РЎвЂљР ВµРЎР‚Р Р…Р ВµРЎвЂљР В°, Р В° РЎвЂЎР В°РЎРѓРЎвЂљРЎРЉ РЎвЂћР В°Р в„–Р В»Р С•Р Р† РЎРѓР В±Р С•РЎР‚Р С”Р С‘ Р ВµРЎвЂ°РЎвЂ Р Р…Р Вµ РЎРѓР С”Р В°РЎвЂЎР В°Р Р…Р В°. Р СџР С•Р Т‘Р С”Р В»РЎР‹РЎвЂЎР С‘РЎвЂљР ВµРЎРѓРЎРЉ Р С” РЎРѓР ВµРЎвЂљР С‘ Р С•Р Т‘Р С‘Р Р… РЎР‚Р В°Р В·, РЎвЂЎРЎвЂљР С•Р В±РЎвЂ№ Р Т‘Р С•Р С”Р В°РЎвЂЎР В°РЎвЂљРЎРЉ РЎвЂћР В°Р в„–Р В»РЎвЂ№.'
+              : 'Р СњР ВµРЎвЂљ РЎРѓР Р†РЎРЏР В·Р С‘ РЎРѓ РЎРѓР ВµРЎР‚Р Р†Р ВµРЎР‚Р В°Р СР С‘ Minecraft. Р СџРЎР‚Р С•Р Р†Р ВµРЎР‚РЎРЉРЎвЂљР Вµ Р С‘Р Р…РЎвЂљР ВµРЎР‚Р Р…Р ВµРЎвЂљ Р С‘ Р С—Р С•Р С—РЎР‚Р С•Р В±РЎС“Р в„–РЎвЂљР Вµ РЎРѓР Р…Р С•Р Р†Р В°.',
           );
           friendly.code = 'offline';
           throw friendly;
@@ -884,13 +1009,21 @@ function registerIpc() {
     'game:diagnose',
     wrap(({ logFile, extra }) => crash.diagnose(logFile, extra)),
   );
+  ipcMain.handle('diagnose:instance', wrap(({ instanceId }) => diagnose.diagnoseInstance(instanceId)));
+  ipcMain.handle('diagnose:log', wrap(({ instanceId }) => diagnose.diagnoseLog(instanceId)));
+  ipcMain.handle('diagnose:file', wrap(({ file }) => diagnose.analyzeFile(file)));
+  ipcMain.handle('diagnose:fix', wrap(({ instanceId, kind }) => diagnose.applyFix(instanceId, kind)));
+  ipcMain.handle('shots:list', wrap(({ instanceId }) => shots.list(instanceId)));
+  ipcMain.handle('shots:open', wrap(({ instanceId, name }) => shell.openPath(shots.fullPath(instanceId, name))));
+  ipcMain.handle('shots:remove', wrap(({ instanceId, name }) => shots.remove(instanceId, name)));
+  ipcMain.handle('shots:reveal', wrap(({ instanceId, name }) => shell.showItemInFolder(shots.fullPath(instanceId, name))));
   ipcMain.handle(
     'game:copy-log',
     wrap(({ logFile }) => {
       const target = path.resolve(String(logFile || ''));
       const logsDir = path.resolve(paths.logs());
-      if (!target.startsWith(logsDir)) throw new Error('Файл лога вне папки логов');
-      if (!fs.existsSync(target)) throw new Error('Файл лога не найден');
+      if (!target.startsWith(logsDir)) throw new Error('Р В¤Р В°Р в„–Р В» Р В»Р С•Р С–Р В° Р Р†Р Р…Р Вµ Р С—Р В°Р С—Р С”Р С‘ Р В»Р С•Р С–Р С•Р Р†');
+      if (!fs.existsSync(target)) throw new Error('Р В¤Р В°Р в„–Р В» Р В»Р С•Р С–Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…');
       const text = fs.readFileSync(target, 'utf8');
       clipboard.writeText(text.slice(-120000));
       return { chars: Math.min(text.length, 120000) };
@@ -900,7 +1033,7 @@ function registerIpc() {
   ipcMain.handle('instances:delete-many', wrap(async ({ ids }) => {
     const list = Array.isArray(ids) ? ids.filter(Boolean) : [];
     for (const id of list) {
-      if (launcher.isRunning(id)) throw new Error('Сначала закройте игру — одна из сборок запущена');
+      if (launcher.isRunning(id)) throw new Error('Р РЋР Р…Р В°РЎвЂЎР В°Р В»Р В° Р В·Р В°Р С”РЎР‚Р С•Р в„–РЎвЂљР Вµ Р С‘Р С–РЎР‚РЎС“ РІР‚вЂќ Р С•Р Т‘Р Р…Р В° Р С‘Р В· РЎРѓР В±Р С•РЎР‚Р С•Р С” Р В·Р В°Р С—РЎС“РЎвЂ°Р ВµР Р…Р В°');
     }
     for (const id of list) {
       const instance = instances.readInstance(id);
@@ -908,7 +1041,7 @@ function registerIpc() {
         try {
           await friends.leavePack({ packId: instance.sharedPack });
         } catch {
-          /* облако недоступно — удаляем локально */
+          /* Р С•Р В±Р В»Р В°Р С”Р С• Р Р…Р ВµР Т‘Р С•РЎРѓРЎвЂљРЎС“Р С—Р Р…Р С• РІР‚вЂќ РЎС“Р Т‘Р В°Р В»РЎРЏР ВµР С Р В»Р С•Р С”Р В°Р В»РЎРЉР Р…Р С• */
         }
       }
     }
@@ -979,7 +1112,7 @@ function registerIpc() {
     'skins:save',
     wrap(async ({ dataUrl, suggestedName }) => {
       const result = await dialog.showSaveDialog(mainWindow, {
-        title: 'Сохранить скин',
+        title: 'Р РЋР С•РЎвЂ¦РЎР‚Р В°Р Р…Р С‘РЎвЂљРЎРЉ РЎРѓР С”Р С‘Р Р…',
         defaultPath: path.join(app.getPath('pictures'), suggestedName || 'skin.png'),
         filters: [{ name: 'PNG', extensions: ['png'] }],
       });
@@ -998,7 +1131,7 @@ function registerIpc() {
     'content:curse-install',
     wrap(({ instanceId, modId, projectType }) => {
       const instance = instances.readInstance(instanceId);
-      if (!instance) throw new Error('Сборка не найдена');
+      if (!instance) throw new Error('Р РЋР В±Р С•РЎР‚Р С”Р В° Р Р…Р Вµ Р Р…Р В°Р в„–Р Т‘Р ВµР Р…Р В°');
       const loader = instance.loader && instance.loader.type !== 'vanilla' ? instance.loader.type : null;
       return curseforge.install(instanceId, modId, {
         projectType,
@@ -1127,7 +1260,7 @@ app.whenReady().then(() => {
   }, 2500);
 });
 
-// одна копия лаунчера: второй запуск поднимает уже открытое окно
+// Р С•Р Т‘Р Р…Р В° Р С”Р С•Р С—Р С‘РЎРЏ Р В»Р В°РЎС“Р Р…РЎвЂЎР ВµРЎР‚Р В°: Р Р†РЎвЂљР С•РЎР‚Р С•Р в„– Р В·Р В°Р С—РЎС“РЎРѓР С” Р С—Р С•Р Т‘Р Р…Р С‘Р СР В°Р ВµРЎвЂљ РЎС“Р В¶Р Вµ Р С•РЎвЂљР С”РЎР‚РЎвЂ№РЎвЂљР С•Р Вµ Р С•Р С”Р Р…Р С•
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   process.exit(0);

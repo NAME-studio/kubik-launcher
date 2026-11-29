@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const paths = require('./paths');
+const zip = require('./zip');
 const zipwrite = require('./zipwrite');
 const { ensureDir, exists } = require('./util');
 
@@ -101,4 +102,60 @@ function openFolder(instanceId, folder) {
   return target;
 }
 
-module.exports = { list, backup, remove, openFolder, savesDir };
+function backupsDir(instanceId) {
+  return path.join(paths.instanceGameDir(instanceId), 'backups');
+}
+
+function listBackups(instanceId, folder) {
+  const dir = backupsDir(instanceId);
+  if (!exists(dir)) return [];
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const prefix = folder ? `${folder}-` : '';
+  const items = [];
+  for (const name of names) {
+    if (!/\.zip$/i.test(name)) continue;
+    if (prefix && !name.startsWith(prefix)) continue;
+    const full = path.join(dir, name);
+    let size = 0;
+    let modified = 0;
+    try {
+      const stat = fs.statSync(full);
+      if (!stat.isFile()) continue;
+      size = stat.size;
+      modified = stat.mtimeMs;
+    } catch {
+      continue;
+    }
+    items.push({ file: name, size, modified });
+  }
+  return items.sort((a, b) => b.modified - a.modified);
+}
+
+// Возврат мира к резервной копии. Текущая папка мира уезжает в корзину лаунчера,
+// поэтому откат обратим: файлы не удаляются, их можно достать вручную.
+async function restore(instanceId, folder, file) {
+  const name = path.basename(String(file || ''));
+  if (!name || !/\.zip$/i.test(name)) throw new Error('Выберите файл резервной копии');
+  const archive = path.join(backupsDir(instanceId), name);
+  if (!exists(archive)) throw new Error('Резервная копия не найдена');
+
+  const target = path.join(savesDir(instanceId), folder);
+  if (exists(target)) {
+    const trash = path.join(paths.root(), 'trash', `world-${folder}-${Date.now()}`);
+    ensureDir(path.dirname(trash));
+    fs.renameSync(target, trash);
+  }
+  ensureDir(target);
+
+  let result = zip.extract(archive, target, { prefix: `${folder}/` });
+  if (!result.files) result = zip.extract(archive, target, { stripPrefix: 1 });
+  if (!result.files) throw new Error('В резервной копии нет файлов мира');
+  return { files: result.files, bytes: result.bytes };
+}
+
+module.exports = { list, backup, remove, openFolder, savesDir, listBackups, restore };

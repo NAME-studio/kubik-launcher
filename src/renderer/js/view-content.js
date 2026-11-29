@@ -848,7 +848,12 @@ window.Views.contentView = (config) => {
         const gallery = (project.gallery || []).slice(0, 6);
         if (gallery.length) {
           const strip = UI.el('div', { class: 'gallery' });
-          for (const image of gallery) strip.append(UI.el('img', { src: image.url, alt: image.title || '', loading: 'lazy' }));
+          for (const image of gallery) {
+            const shot = UI.el('img', { src: image.url, alt: image.title || '', loading: 'lazy' });
+            shot.classList.add('zoomable');
+            shot.addEventListener('click', () => openImage(image.url, image.title || project.title));
+            strip.append(shot);
+          }
           body.append(strip);
         }
 
@@ -957,6 +962,31 @@ window.Views.contentView = (config) => {
     })();
   }
 
+  function openImage(url, title) {
+    const img = UI.el('img', { class: 'lightbox-img', src: url, alt: title || '' });
+    const box = UI.el('div', { class: 'lightbox' }, img);
+    let zoomed = false;
+    const onKey = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.classList.remove('lightbox-open');
+      box.remove();
+    };
+    box.addEventListener('click', (event) => {
+      if (event.target === box) {
+        close();
+        return;
+      }
+      zoomed = !zoomed;
+      img.classList.toggle('zoomed', zoomed);
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.classList.add('lightbox-open');
+    document.body.append(box);
+  }
+
   function openProject(projectId) {
     const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '160px' } }));
     const modal = UI.modal({
@@ -1001,10 +1031,43 @@ window.Views.contentView = (config) => {
           ),
         );
 
+        const facts = [];
+        const loaders = (project.loaders || []).filter(Boolean);
+        if (loaders.length) facts.push(['Загрузчики', loaders.join(', ')]);
+        const games = (project.game_versions || []).filter(Boolean);
+        if (games.length) facts.push(['Версии игры', games.slice(0, 6).join(', ') + (games.length > 6 ? ' …' : '')]);
+        const latestVersion = (versions || [])[0];
+        if (latestVersion) {
+          facts.push(['Последняя версия', latestVersion.versionNumber + (latestVersion.type && latestVersion.type !== 'release' ? ' · ' + latestVersion.type : '')]);
+        }
+        const license = project.license && (project.license.name || project.license.id);
+        if (license) facts.push(['Лицензия', String(license)]);
+        if (project.slug) facts.push(['Страница', 'modrinth']);
+        if (facts.length) {
+          const table = UI.el('div', { class: 'project-facts' });
+          for (const [label, value] of facts) {
+            const row = UI.el('div', { class: 'project-fact' }, UI.el('span', { class: 'project-fact-label', text: label }));
+            if (label === 'Страница') {
+              const link = UI.el('button', { class: 'btn sm ghost', text: 'Открыть на Modrinth' });
+              link.addEventListener('click', () => window.api.openExternal('https://modrinth.com/project/' + project.slug));
+              row.append(link);
+            } else {
+              row.append(UI.el('span', { class: 'project-fact-value', text: value }));
+            }
+            table.append(row);
+          }
+          body.append(table);
+        }
+
         const gallery = (project.gallery || []).slice(0, 5);
         if (gallery.length) {
           const strip = UI.el('div', { class: 'gallery' });
-          for (const image of gallery) strip.append(UI.el('img', { src: image.url, alt: image.title || '', loading: 'lazy' }));
+          for (const image of gallery) {
+            const shot = UI.el('img', { src: image.url, alt: image.title || '', loading: 'lazy' });
+            shot.classList.add('zoomable');
+            shot.addEventListener('click', () => openImage(image.url, image.title || project.title));
+            strip.append(shot);
+          }
           body.append(strip);
         }
 

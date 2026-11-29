@@ -1,0 +1,454 @@
+/* ── Полировка интерфейса ─────────────────────────────────────────
+   Мягче границы, аккуратнее тени, живее состояния.
+   Подключается последним, поэтому дополняет темы, не ломая их. */
+
+:root {
+  --radius-card: 18px;
+  --ring: 0 0 0 3px rgba(var(--accent-rgb), 0.22);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --hair: color-mix(in srgb, var(--border) 55%, transparent);
+  --lift: 0 20px 44px rgba(0, 0, 0, 0.38);
+}
+
+/* Карточки: одна геометрия, мягкая рамка, отзыв на наведение */
+.card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hair);
+  transition: border-color 160ms var(--ease), transform 160ms var(--ease), box-shadow 200ms var(--ease);
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--hair));
+}
+
+.card.pad {
+  padding: 22px;
+}
+
+/* Кнопки: одинаковая высота, подъём при наведении, внятное нажатие */
+.btn {
+  transition: transform 140ms var(--ease), background-color 160ms var(--ease),
+    border-color 160ms var(--ease), box-shadow 200ms var(--ease), color 160ms var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-soft);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.28);
+}
+
+/* Поля ввода: заметный, но не кричащий фокус */
+.input,
+select.input,
+textarea.input {
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), background-color 160ms var(--ease);
+}
+
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: var(--ring);
+}
+
+/* Рейл навигации: подсветка иконки при наведении */
+.nav-item {
+  transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease);
+}
+
+.nav-item:hover {
+  transform: translateX(1px);
+}
+
+/* Строки списков: аккуратный ховер вместо рамки */
+.list-row {
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.list-row:hover {
+  background: var(--hover);
+}
+
+/* Бейджи: чуть плотнее */
+.badge {
+  letter-spacing: 0.01em;
+}
+
+/* Модальные окна: глубже тень, ровнее скругление */
+.modal {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--lift);
+}
+
+/* Вкладки: плавное подчёркивание */
+.tab {
+  transition: color 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+}
+
+/* Заголовки страниц: тонкая акцентная черта под кикером */
+.page-head .kicker,
+.section-head .kicker {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--accent) 72%, var(--muted));
+}
+
+/* Полосы прокрутки */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background-clip: padding-box;
+}
+
+/* Выделение текста */
+::selection {
+  background: rgba(var(--accent-rgb), 0.28);
+  color: var(--text);
+}
+
+/* Клавиатурный фокус — видимый, но не мешает мыши */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* Светлая тема: границы темнее, тени мягче */
+html[data-theme='light'] {
+  --hair: color-mix(in srgb, var(--border) 75%, transparent);
+  --lift: 0 18px 38px rgba(31, 45, 61, 0.14);
+}
+
+html[data-theme='light'] .card {
+  box-shadow: 0 1px 2px rgba(31, 45, 61, 0.05), 0 10px 26px rgba(31, 45, 61, 0.06);
+}
+
+/* Уважение к настройке «меньше движения» */
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .btn,
+  .nav-item,
+  .list-row,
+  .input,
+  .tab {
+    transition: none !important;
+  }
+
+  .btn:hover:not(:disabled),
+  .nav-item:hover {
+    transform: none;
+  }
+}
+
+/* ── Главная: герой и статистика ─────────────────────────────────── */
+
+.hero {
+  border-radius: calc(var(--radius-card) + 4px);
+  border: 1px solid var(--hair);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* затемнение под текстом: картинка остаётся видимой, но текст читается */
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(6, 8, 12, 0.92) 0%, rgba(6, 8, 12, 0.66) 42%, rgba(6, 8, 12, 0) 76%),
+    linear-gradient(180deg, rgba(6, 8, 12, 0.35) 0%, rgba(6, 8, 12, 0) 40%);
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-eyebrow {
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--accent) 82%, #ffffff);
+}
+
+.hero-bg img,
+.hero-art img {
+  filter: saturate(1.05) contrast(1.02);
+}
+
+/* метаданные сборки — пилюли вместо разрозненного текста */
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.hero-meta > * {
+  background: rgba(8, 10, 14, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  backdrop-filter: blur(6px);
+}
+
+/* статистика: ровные цифры и мягкий подъём */
+.stat {
+  border-radius: var(--radius-card);
+  transition: transform 160ms var(--ease), border-color 160ms var(--ease);
+}
+
+.stat:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--hair));
+}
+
+.stat-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.stat-icon {
+  border-radius: 12px;
+}
+
+.stat-label {
+  letter-spacing: 0.02em;
+}
+
+html[data-theme='light'] .hero::after {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.7) 46%, rgba(255, 255, 255, 0) 78%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 40%);
+}
+
+html[data-theme='light'] .hero-meta > * {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(31, 45, 61, 0.1);
+}
+
+/* ── «Играть без сборки» и мягче акцент ──────────────────────────── */
+
+.vanilla-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 10px;
+}
+
+.vanilla-row .select,
+.vanilla-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 460px;
+}
+
+.vanilla-row .btn {
+  flex: 0 0 auto;
+  min-width: 132px;
+  justify-content: center;
+}
+
+/* основная кнопка: свечение сдержаннее, чтобы не слепило */
+.btn.primary {
+  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.18);
+}
+
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(var(--accent-rgb), 0.26);
+}
+
+html[data-theme='light'] .btn.primary {
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.22);
+}
+
+/* ── фон лаунчера ───────────────────────────────────────────── */
+.app-bg,
+.app-bg-shade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-bg {
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: scale(1.03);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.app-bg-shade {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+html.has-bg body {
+  background: #070b12;
+}
+
+html.has-bg body::before {
+  opacity: 0.35;
+}
+
+.app-bg video {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── подробности проекта и просмотр картинок ───────────────── */
+.project-facts {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.project-fact {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.project-fact-label {
+  min-width: 138px;
+  color: var(--muted);
+}
+
+.gallery img.zoomable {
+  cursor: zoom-in;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: auto;
+  background: rgba(3, 6, 12, 0.86);
+}
+
+.lightbox-img {
+  max-width: 92vw;
+  max-height: 88vh;
+  border-radius: 12px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.6);
+  cursor: zoom-in;
+}
+
+.lightbox-img.zoomed {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+body.lightbox-open {
+  overflow: hidden;
+}
+
+/* Галерея скриншотов игры */
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.shot-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  overflow: hidden;
+}
+.shot-card img {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.shot-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+/* Настройки сборки: секции */
+.inst-hero {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.inst-hero img {
+  width: 78px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.inst-hero-name {
+  font-weight: 700;
+  font-size: 16px;
+}
+.inst-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  background: var(--hair);
+}
+.inst-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.inst-section-head .icon {
+  width: 16px;
+  height: 16px;
+  opacity: 0.75;
+}
+.inst-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.inst-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

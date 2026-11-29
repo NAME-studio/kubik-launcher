@@ -4,12 +4,14 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:;"
+      content="default-src 'self'; img-src 'self' data: file: https:; media-src 'self' data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:;"
     />
     <title>Kubik Launcher</title>
     <link rel="stylesheet" href="css/style.css" />
     <link rel="stylesheet" href="css/theme-light.css" />
     <link rel="stylesheet" href="css/theme-v2.css" />
+  <link rel="stylesheet" href="css/polish.css" />
+  <link rel="stylesheet" href="css/winter.css" />
   </head>
   <body>
     <svg class="sprite" aria-hidden="true">
@@ -75,7 +77,7 @@
         </div>
         <div class="tb-drag"></div>
         <div class="tb-controls">
-          <button class="tb-btn" data-win="min" title="Свернуть"><svg class="icon"><use href="#i-min" /></svg></button>
+        <button class="tb-btn" data-win="min" title="Свернуть"><svg class="icon"><use href="#i-min" /></svg></button>
           <button class="tb-btn" data-win="max" title="Развернуть"><svg class="icon"><use href="#i-max" /></svg></button>
           <button class="tb-btn danger" data-win="close" title="Закрыть"><svg class="icon"><use href="#i-x" /></svg></button>
         </div>
@@ -130,6 +132,7 @@
 
     <script src="js/ui.js"></script>
     <script src="js/effects.js"></script>
+  <script src="js/winter.js"></script>
     <script src="js/onboarding.js"></script>
     <script src="js/skin.js"></script>
     <script src="js/skin3d.js"></script>
@@ -143,6 +146,7 @@
     <script src="js/view-settings.js"></script>
     <script src="js/view-servers.js"></script>
     <script src="js/view-friends.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/app-bg.js"></script>
+  <script src="js/app.js"></script>
   </body>
 </html>

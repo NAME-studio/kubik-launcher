@@ -102,7 +102,7 @@ window.Views.home = (() => {
         UI.el('h2', { text: instance ? instance.name : 'Мир ждёт тебя' }),
         UI.el('p', {
           text: instance
-            ? `${metaLine(instance)}. Всё готово к запуску — проверяем файлы и стартуем.`
+            ? 'Всё готово к запуску: проверяем файлы, моды и стартуем.'
             : 'Создайте сборку: выберите версию Minecraft, загрузчик и играйте. Скины — Ely.by или свой ник.',
         }),
         actions,
@@ -228,7 +228,12 @@ window.Views.home = (() => {
     updateMeta();
     refreshPlayButton();
     if (typeof App.on === 'function') {
-      refs.offProgress = App.on('progress', (payload) => setProgress(payload || null));
+      refs.offProgress = App.on('progress', (payload) => {
+        if (!payload) return setProgress(null);
+        const current = App.instance();
+        if (payload.instanceId && current && payload.instanceId !== current.id) return;
+        setProgress(payload);
+      });
     }
 
     return hero;
@@ -448,6 +453,8 @@ window.Views.home = (() => {
     },
     onEvent(type, payload) {
       if (type === 'progress') {
+        const current = App.instance();
+        if (payload && payload.instanceId && current && payload.instanceId !== current.id) return;
         if (refs.setProgress) refs.setProgress(payload);
         return;
       }

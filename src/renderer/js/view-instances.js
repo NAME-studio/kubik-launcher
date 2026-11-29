@@ -287,6 +287,8 @@ window.Views.instances = (() => {
                   mcVersion: data.mcVersion,
                   loader: { type: data.loader, version: data.loaderVersion || null },
                   cover: data.cover,
+                  coverUrl: data.coverUrl,
+                  iconUrl: data.iconUrl,
                   memoryMB: data.memory,
                   icon: prefill.icon || null,
                   modpack: prefill.modpack || null,
@@ -452,6 +454,30 @@ window.Views.instances = (() => {
       gameArgs: instance.gameArgs || '',
       javaPath: instance.javaPath || '',
       cover: instance.cover,
+      coverUrl: instance.coverUrl || '',
+      iconUrl: instance.iconUrl || '',
+    };
+
+    const applyAsset = async (kind, url) => {
+      try {
+        await UI.req(window.api.instances.update(instance.id, kind === 'icon' ? { iconUrl: url } : { coverUrl: url }));
+        await App.reloadInstances();
+        App.refresh();
+        UI.toast(url ? 'Готово' : 'Сброшено', 'success');
+      } catch (error) {
+        UI.toast(String((error && error.message) || error), 'error');
+      }
+    };
+
+    const pickAsset = async (kind) => {
+      try {
+        const picked = await window.api.pickInstanceImage(instance.id, kind);
+        const url = picked && ((picked.data && picked.data.url) || picked.url);
+        if (!url) return;
+        await applyAsset(kind, url);
+      } catch (error) {
+        UI.toast(String((error && error.message) || error), 'error');
+      }
     };
 
     const nameInput = UI.el('input', { class: 'input', value: data.name, oninput: (e) => (data.name = e.target.value) });
@@ -467,6 +493,7 @@ window.Views.instances = (() => {
     memSlider.addEventListener('input', () => {
       data.memoryMB = Number(memSlider.value);
       memValue.textContent = `${data.memoryMB} МБ`;
+      heroMem.textContent = `${data.memoryMB} МБ`;
       memSlider.style.setProperty('--ratio', `${((data.memoryMB - 1024) / (Number(memSlider.max) - 1024))}`);
     });
     memSlider.style.setProperty('--ratio', `${((data.memoryMB - 1024) / (Number(memSlider.max) - 1024))}`);
@@ -509,37 +536,419 @@ window.Views.instances = (() => {
 
     const gameDir = `${App.state.info.root}\\versions\\${instance.id}`;
 
+    const memoryHint = UI.el('div', { class: 'tiny muted', style: { marginTop: '8px' } });
+    const memText = () => {
+      if (data.memoryMB < 3072) return 'Маловато: сборки с модами обычно просят 4096 МБ и больше.';
+      if (data.memoryMB < 6144) return 'Хватает для 30–60 модов.';
+      return 'С запасом: подойдёт для больших сборок.';
+    };
+    memoryHint.textContent = memText();
+
+    const presetRow = UI.el('div', { class: 'inst-presets' });
+    const presets = [2048, 4096, 6144, 8192];
+    const markPresets = () => {
+      [...presetRow.children].forEach((node, index) => {
+        node.classList.toggle('ghost', presets[index] !== data.memoryMB);
+      });
+    };
+    for (const preset of presets) {
+      presetRow.append(
+        UI.el('button', {
+          class: `btn sm${data.memoryMB === preset ? '' : ' ghost'}`,
+          text: `${preset / 1024} ГБ`,
+          onclick: () => {
+            data.memoryMB = preset;
+            memSlider.value = String(preset);
+            memValue.textContent = `${preset} МБ`;
+            heroMem.textContent = `${preset} МБ`;
+            memSlider.style.setProperty('--ratio', String((preset - 1024) / (Number(memSlider.max) - 1024)));
+            memoryHint.textContent = memText();
+            markPresets();
+          },
+        }),
+      );
+    }
+
+    const section = (title, iconName, ...children) =>
+      UI.el('div', { class: 'inst-section' },
+        UI.el('div', { class: 'inst-section-head' }, UI.icon(iconName), UI.el('span', {}, title)),
+        ...children,
+      );
+
+    const heroMem = UI.el('span', { class: 'badge', text: `${data.memoryMB} МБ` });
+
     body.append(
-      UI.el('div', { class: 'field' }, UI.el('label', {}, 'Название'), nameInput),
-      UI.el(
-        'div',
-        { class: 'field' },
-        UI.el('div', { class: 'row between' }, UI.el('label', {}, 'Оперативная память'), memValue),
-        memSlider,
+      UI.el('div', { class: 'inst-hero' },
+        UI.el('img', { src: data.coverUrl || data.iconUrl || UI.coverFor(data.cover || 'village'), alt: '' }),
+        UI.el('div', { class: 'grow' },
+          UI.el('div', { class: 'inst-hero-name', text: data.name || instance.name }),
+          UI.el('div', { class: 'row', style: { gap: '6px', marginTop: '6px', flexWrap: 'wrap' } },
+            UI.el('span', { class: 'badge accent', text: instance.mcVersion || '—' }),
+            UI.el('span', { class: 'badge', text: App.loaderLabel(instance.loader) || 'Vanilla' }),
+            heroMem,
+          ),
+        ),
+        UI.el('button', {
+          class: 'btn sm ghost icon-only',
+          title: 'Папка сборки',
+          onclick: () => window.api.instances.openFolder(instance.id),
+        }, UI.icon('folder')),
       ),
-      UI.el(
-        'div',
-        { class: 'field-row' },
-        UI.el('div', { class: 'field' }, UI.el('label', {}, 'Ширина окна'), widthInput),
-        UI.el('div', { class: 'field' }, UI.el('label', {}, 'Высота окна'), heightInput),
+
+      section('Название', 'edit', UI.el('div', { class: 'field' }, nameInput)),
+
+      section('Память', 'cpu',
+        UI.el('div', { class: 'field' },
+          UI.el('div', { class: 'row between' }, UI.el('label', {}, 'Оперативная память'), memValue),
+          memSlider,
+        ),
+        presetRow,
+        memoryHint,
       ),
-      UI.el(
-        'div',
-        {},
-        UI.el('div', { class: 'switch-row' }, UI.el('div', { class: 'switch-text' }, UI.el('strong', {}, 'Своё разрешение окна'), UI.el('small', {}, 'Иначе — значение по умолчанию')), resSwitch),
-        UI.el('div', { class: 'switch-row' }, UI.el('div', { class: 'switch-text' }, UI.el('strong', {}, 'Полноэкранный режим')), fullSwitch),
+
+      section('Окно игры', 'image',
+        UI.el('div', { class: 'field-row' },
+          UI.el('div', { class: 'field' }, UI.el('label', {}, 'Ширина'), widthInput),
+          UI.el('div', { class: 'field' }, UI.el('label', {}, 'Высота'), heightInput),
+        ),
+        UI.el('div', { class: 'switch-row' },
+          UI.el('div', { class: 'switch-text' }, UI.el('strong', {}, 'Своё разрешение окна'), UI.el('small', {}, 'Иначе — значение по умолчанию')),
+          resSwitch,
+        ),
+        UI.el('div', { class: 'switch-row' },
+          UI.el('div', { class: 'switch-text' }, UI.el('strong', {}, 'Полноэкранный режим'), UI.el('small', {}, 'Игра сразу на весь экран')),
+          fullSwitch,
+        ),
       ),
-      UI.el('div', { class: 'field' }, UI.el('label', {}, 'Java'), javaSelect),
-      gameOptionsBlock(instance),
-      UI.el('div', { class: 'field-row' }, UI.el('div', { class: 'field' }, UI.el('label', {}, 'Аргументы JVM'), jvmArea), UI.el('div', { class: 'field' }, UI.el('label', {}, 'Аргументы игры'), gameArea)),
-      UI.el('div', { class: 'field' }, UI.el('label', {}, 'Обложка'), coverRow),
-      UI.el(
-        'div',
-        { class: 'row', style: { justifyContent: 'space-between' } },
-        UI.el('div', { class: 'small muted', text: `${instance.mcVersion} • ${App.loaderLabel(instance.loader) || 'Vanilla'}` }),
-        UI.el('button', { class: 'btn sm ghost', onclick: () => window.api.instances.openFolder(instance.id) }, UI.icon('folder'), 'Папка сборки'),
+
+      section('Java', 'terminal',
+        UI.el('div', { class: 'field' }, UI.el('label', {}, 'Версия Java'), javaSelect),
+        gameOptionsBlock(instance),
+      ),
+
+      section('Аргументы', 'settings',
+        UI.el('div', { class: 'field-row' },
+          UI.el('div', { class: 'field' }, UI.el('label', {}, 'JVM'), jvmArea),
+          UI.el('div', { class: 'field' }, UI.el('label', {}, 'Игра'), gameArea),
+        ),
+      ),
+
+      section('Оформление', 'sparkles',
+        UI.el('div', { class: 'field' }, UI.el('label', {}, 'Обложка'), coverRow),
+        UI.el('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+          UI.el('button', { class: 'btn sm', onclick: () => pickAsset('cover') }, UI.icon('image'), 'Своя обложка'),
+          UI.el('button', { class: 'btn sm ghost', onclick: () => applyAsset('cover', '') }, 'Сбросить обложку'),
+          UI.el('button', { class: 'btn sm', onclick: () => pickAsset('icon') }, UI.icon('image'), 'Своя иконка'),
+          UI.el('button', { class: 'btn sm ghost', onclick: () => applyAsset('icon', '') }, 'Сбросить иконку'),
+        ),
+      ),
+
+      section('Действия', 'shield',
+        UI.el('div', { class: 'inst-actions' },
+          UI.el('button', { class: 'btn sm', onclick: () => diagnoseDialog(instance) }, UI.icon('shield'), 'Проверить сборку'),
+          UI.el('button', { class: 'btn sm ghost', onclick: () => openWorlds(instance) }, UI.icon('map'), 'Миры'),
+          UI.el('button', { class: 'btn sm ghost', onclick: () => openShots(instance) }, UI.icon('image'), 'Скриншоты'),
+          UI.el('button', {
+            class: 'btn sm ghost',
+            onclick: async () => {
+              try {
+                const result = await UI.req(window.api.instances.exportPack(instance.id, false));
+                if (result) {
+                  const mb = Math.round((result.bytes / 1048576) * 10) / 10;
+                  UI.toast(`Сборка сохранена в .zip: ${mb} МБ, файлов ${result.files}`, 'success', 7000);
+                }
+              } catch (error) {
+                UI.toast(error.message, 'error', 9000);
+              }
+            },
+          }, UI.icon('download'), 'Экспорт'),
+        ),
       ),
     );
+
+    async function openShots(target) {
+      const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '120px' } }));
+      UI.modal({ title: 'Скриншоты', subtitle: target.name, wide: true, body, actions: [{ label: 'Закрыть', kind: 'ghost' }] });
+
+      const paint = async () => {
+        UI.clear(body);
+        let items = [];
+        try {
+          items = await UI.req(window.api.game.shots(target.id));
+        } catch (error) {
+          body.append(UI.el('div', { class: 'notice' }, UI.icon('alert'), UI.el('span', {}, error.message)));
+          return;
+        }
+        if (!items.length) {
+          body.append(
+            UI.el('div', { class: 'card empty' },
+              UI.el('h3', {}, 'Скриншотов пока нет'),
+              UI.el('p', {}, 'Игра складывает их в папку screenshots: нажмите F2 в игре и вернитесь сюда.'),
+            ),
+          );
+          return;
+        }
+        const grid = UI.el('div', { class: 'shot-grid' });
+        for (const item of items) {
+          grid.append(
+            UI.el('div', { class: 'shot-card' },
+              UI.el('img', {
+                src: item.url,
+                loading: 'lazy',
+                title: item.name,
+                onclick: () => window.api.game.openShot(target.id, item.name),
+              }),
+              UI.el('div', { class: 'shot-actions' },
+                UI.el('button', {
+                  class: 'btn sm ghost icon-only',
+                  title: 'Показать в папке',
+                  onclick: () => window.api.game.revealShot(target.id, item.name),
+                }, UI.icon('folder')),
+                UI.el('button', {
+                  class: 'btn sm ghost icon-only',
+                  title: 'Удалить',
+                  onclick: async () => {
+                    const ok = await UI.confirm('Удалить скриншот?', `${item.name} уйдёт в корзину лаунчера.`, {
+                      okText: 'Удалить',
+                      danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                      await UI.req(window.api.game.removeShot(target.id, item.name));
+                      await paint();
+                    } catch (error) {
+                      UI.toast(error.message, 'error');
+                    }
+                  },
+                }, UI.icon('trash')),
+              ),
+            ),
+          );
+        }
+        body.append(grid);
+      };
+
+      await paint();
+    }
+
+    async function diagnoseDialog(target) {
+      const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '90px' } }));
+      const modal = UI.modal({
+        title: 'Проверка сборки',
+        subtitle: `${target.name}${target.mcVersion ? ` · ${target.mcVersion}` : ''}`,
+        wide: true,
+        body,
+        actions: [
+          { label: 'Закрыть', kind: 'ghost' },
+          {
+            label: 'Проверить снова',
+            kind: 'primary',
+            icon: 'shield',
+            onClick: async () => {
+              await paint();
+              return false;
+            },
+          },
+        ],
+      });
+
+      const fixFor = (item) => {
+        const title = String(item.title || '');
+        if (title.startsWith('Повреждённые jar')) {
+          return {
+            kind: 'broken',
+            label: 'Удалить битые',
+            danger: true,
+            confirmTitle: 'Удалить повреждённые jar?',
+            confirmText: 'Файлы переедут в корзину лаунчера — вернуть можно вручную.',
+            okText: 'Удалить',
+            summary: (r) => (r.count ? `Удалено файлов: ${r.count}` : 'Битых файлов не осталось'),
+          };
+        }
+        if (title.startsWith('Дубли модов')) {
+          return {
+            kind: 'duplicates',
+            label: 'Оставить по одному',
+            danger: true,
+            confirmTitle: 'Убрать дубли модов?',
+            confirmText: 'На каждый modId останется один файл, остальные уйдут в корзину лаунчера.',
+            okText: 'Убрать',
+            summary: (r) => (r.count ? `Убрано файлов: ${r.count}` : 'Дублей не осталось'),
+          };
+        }
+        if (title.startsWith('Мало памяти')) {
+          return {
+            kind: 'memory',
+            label: 'Поднять память',
+            danger: false,
+            summary: (r) => `Память: ${r.memoryMB} МБ`,
+          };
+        }
+        if (title.startsWith('Разные версии одной библиотеки')) {
+          return {
+            kind: 'nested',
+            label: 'Убрать старые копии',
+            danger: true,
+            confirmTitle: 'Убрать старые копии библиотек?',
+            confirmText:
+              'Лаунчер оставит самую новую версию библиотеки, а из старых jar вычистит её копию. Оригиналы jar уйдут в корзину лаунчера — откатить можно вручную.',
+            okText: 'Убрать',
+            summary: (r) => (r.count ? `Пересобрано jar: ${r.count}` : 'Старых копий не осталось'),
+          };
+        }
+        if (title.startsWith('Отключённые моды')) {
+          return {
+            kind: 'disabled',
+            label: 'Включить обратно',
+            danger: false,
+            summary: (r) => (r.count ? `Включено: ${r.count}` : 'Нечего включать'),
+          };
+        }
+        return null;
+      };
+
+      const runFix = async (fix) => {
+        if (fix.danger) {
+          const ok = await UI.confirm(fix.confirmTitle, fix.confirmText, { okText: fix.okText, danger: true });
+          if (!ok) return;
+        }
+        try {
+          const result = await UI.req(window.api.game.diagnoseFix(target.id, fix.kind));
+          UI.toast(fix.summary(result), 'success', 7000);
+          await App.reloadInstances();
+          App.refresh();
+          await paint();
+        } catch (error) {
+          UI.toast(error.message, 'error');
+        }
+      };
+
+      const paint = async () => {
+        UI.clear(body);
+        let data;
+        try {
+          data = await UI.req(window.api.game.diagnoseInstance(target.id));
+        } catch (error) {
+          body.append(UI.el('div', { class: 'notice' }, UI.icon('alert'), UI.el('span', {}, error.message)));
+          return;
+        }
+        UI.clear(body);
+        body.append(
+          UI.el('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
+            UI.el('span', { class: 'badge accent' }, data.ok ? 'Ошибок не видно' : 'Есть проблемы'),
+            UI.el('span', { class: 'tiny muted' },
+              `Модов: ${data.mods} · отключено: ${data.disabled} · память: ${data.memory} МБ`),
+            data.logFile ? UI.el('span', { class: 'tiny muted' }, `лог: ${data.logFile}`) : null,
+            data.crashFile ? UI.el('span', { class: 'tiny muted' }, `краш: ${data.crashFile}`) : null,
+          ),
+        );
+
+        if (!data.findings.length) {
+          body.append(
+            UI.el('div', { class: 'card empty' },
+              UI.el('h3', {}, 'Проблем не нашёл'),
+              UI.el('p', {}, 'Дублей, битых jar и известных ошибок в логе нет. Если игра всё равно падает — пришлите лог из вкладки «Логи».'),
+            ),
+          );
+          return;
+        }
+
+        const order = { error: 0, warn: 1, unknown: 2, info: 3 };
+        const list = UI.el('div', { class: 'stack' });
+        for (const item of [...data.findings].sort((a, b) => (order[a.level] ?? 9) - (order[b.level] ?? 9))) {
+          const iconName = item.level === 'error' ? 'alert' : item.level === 'warn' ? 'info' : 'check';
+          const fix = fixFor(item);
+          list.append(
+            UI.el('div', { class: 'notice' },
+              UI.icon(iconName),
+              UI.el('div', { class: 'grow' },
+                UI.el('div', { style: { fontWeight: '600' } }, item.title),
+                item.detail
+                  ? UI.el('div', { class: 'tiny muted', style: { marginTop: '4px', wordBreak: 'break-word' } }, item.detail)
+                  : null,
+                item.action ? UI.el('div', { class: 'tiny', style: { marginTop: '6px' } }, item.action) : null,
+                item.mods && item.mods.length
+                  ? UI.el('div', { class: 'tiny muted', style: { marginTop: '4px' } }, `моды: ${item.mods.join(', ')}`)
+                  : null,
+              ),
+              fix
+                ? UI.el('button', {
+                    class: 'btn sm',
+                    style: { alignSelf: 'center', whiteSpace: 'nowrap' },
+                    onclick: () => runFix(fix),
+                  }, UI.icon('check'), fix.label)
+                : null,
+            ),
+          );
+        }
+        body.append(list);
+      };
+
+      await paint();
+      return modal;
+    }
+
+    async function openBackups(target, world, refreshWorlds) {
+      const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '80px' } }));
+      UI.modal({ title: 'Резервные копии', subtitle: `${world.title} · ${target.name}`, wide: true, body, actions: [{ label: 'Закрыть', kind: 'ghost' }] });
+
+      const paint = async () => {
+        UI.clear(body);
+        let items = [];
+        try {
+          items = await UI.req(window.api.worlds.backups(target.id, world.folder));
+        } catch (error) {
+          body.append(UI.el('div', { class: 'notice' }, UI.icon('alert'), UI.el('span', {}, error.message)));
+          return;
+        }
+        if (!items.length) {
+          body.append(
+            UI.el('div', { class: 'card empty' },
+              UI.el('h3', {}, 'Копий пока нет'),
+              UI.el('p', {}, 'Копия создаётся кнопкой с дискетой рядом с миром. Потом её можно вернуть отсюда.'),
+            ),
+          );
+          return;
+        }
+        const list = UI.el('div', { class: 'list' });
+        for (const item of items) {
+          const when = new Date(item.modified).toLocaleString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+          });
+          list.append(
+            UI.el('div', { class: 'installed-row' },
+              UI.el('div', { class: 'mod-icon placeholder', style: { width: '38px', height: '38px' } }, UI.icon('save')),
+              UI.el('div', { class: 'grow' },
+                UI.el('div', { style: { fontWeight: '600' } }, when),
+                UI.el('div', { class: 'tiny muted', text: `${UI.bytes(item.size)} · ${item.file}` }),
+              ),
+              UI.el('button', {
+                class: 'btn sm',
+                onclick: async () => {
+                  const confirmed = await UI.confirm(
+                    'Восстановить мир?',
+                    `«${world.title}» вернётся к копии от ${when}. Текущая версия мира уйдёт в корзину лаунчера — её можно достать вручную.`,
+                    { okText: 'Восстановить', danger: true },
+                  );
+                  if (!confirmed) return;
+                  try {
+                    const result = await UI.req(window.api.worlds.restore(target.id, world.folder, item.file));
+                    UI.toast(`Мир восстановлен: ${result.files} файлов`, 'success', 8000);
+                    await paint();
+                    if (refreshWorlds) await refreshWorlds();
+                  } catch (error) {
+                    UI.toast(error.message, 'error');
+                  }
+                },
+              }, UI.icon('undo'), 'Восстановить'),
+            ),
+          );
+        }
+        body.append(list);
+      };
+
+      await paint();
+    }
 
     async function openWorlds(target) {
       const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '100px' } }));
@@ -591,6 +1000,11 @@ window.Views.instances = (() => {
               }, UI.icon('save')),
               UI.el('button', {
                 class: 'btn sm ghost icon-only',
+                title: 'Резервные копии мира',
+                onclick: () => openBackups(target, world, render),
+              }, UI.icon('clock')),
+              UI.el('button', {
+                class: 'btn sm ghost icon-only',
                 title: 'Удалить мир',
                 onclick: async () => {
                   const confirmed = await UI.confirm('Удалить мир?', `«${world.title}» переедет в корзину лаунчера.`, {
@@ -622,43 +1036,6 @@ window.Views.instances = (() => {
       wide: true,
       body,
       actions: [
-        {
-          label: 'Проверить файлы',
-          icon: 'shield',
-          onClick: async () => {
-            try {
-              UI.toast('Проверяю файлы сборки…', 'info', 4000);
-              await UI.req(window.api.instances.repair(instance.id));
-              UI.toast('Файлы на месте', 'success');
-            } catch (error) {
-              UI.toast(error.message, 'error', 9000);
-            }
-            return false;
-          },
-        },
-        {
-          label: 'Миры',
-          icon: 'map',
-          onClick: () => {
-            openWorlds(instance);
-            return false;
-          },
-        },
-        {
-          label: 'Экспорт',
-          onClick: async () => {
-            try {
-              const result = await UI.req(window.api.instances.exportPack(instance.id, false));
-              if (result) {
-                const mb = Math.round((result.bytes / 1048576) * 10) / 10;
-                UI.toast(`Сборка сохранена в .zip: ${mb} МБ, файлов ${result.files}`, 'success', 7000);
-              }
-            } catch (error) {
-              UI.toast(error.message, 'error', 9000);
-            }
-            return false;
-          },
-        },
         {
           label: 'Удалить',
 
@@ -744,9 +1121,16 @@ window.Views.instances = (() => {
     }
   }
 
+  function playedLabel(instance) {
+    const played = Number(instance && instance.lastPlayed) || 0;
+    if (!played || played > Date.now() + 60000) return 'не запускался';
+    return `запуск ${UI.ago(played)}`;
+  }
+
   function card(instance) {
     const running = App.state.running[instance.id];
-    const cover = UI.coverFor(instance.cover);
+    const cover = instance.coverUrl || UI.coverFor(instance.cover);
+    const iconSrc = instance.iconUrl || instance.icon;
     const badges = UI.el('div', { class: 'badges' });
     badges.append(UI.el('span', { class: 'badge', text: instance.mcVersion }));
     const loader = App.loaderLabel(instance.loader);
@@ -781,9 +1165,7 @@ window.Views.instances = (() => {
       selecting ? check : null,
       UI.el('div', { class: 'inst-cover', style: { backgroundImage: `url("${cover}")` } },
         badges,
-        instance.icon
-          ? UI.el('img', { class: 'cover-icon', src: instance.icon, alt: '', loading: 'lazy' })
-          : null,
+        iconSrc ? UI.el('img', { class: 'cover-icon', src: iconSrc, alt: '', loading: 'lazy' }) : null,
       ),
       UI.el(
         'div',
@@ -791,7 +1173,7 @@ window.Views.instances = (() => {
         UI.el(
           'div',
           { class: 'inst-name' },
-          instance.icon ? UI.el('img', { src: instance.icon }) : null,
+          iconSrc ? UI.el('img', { src: iconSrc }) : null,
           instance.name,
         ),
         UI.el(
@@ -799,7 +1181,7 @@ window.Views.instances = (() => {
           { class: 'inst-sub' },
           UI.el('span', { text: App.loaderLabel(instance.loader) || 'Vanilla' }),
           UI.el('span', { class: 'dot', text: '•' }),
-          UI.el('span', { text: instance.lastPlayed ? `запуск ${UI.ago(instance.lastPlayed)}` : 'не запускался' }),
+          UI.el('span', { text: playedLabel(instance) }),
         ),
         UI.el(
           'div',

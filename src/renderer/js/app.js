@@ -1043,7 +1043,15 @@
         window.Effects.setSoundEnabled(data.settings.sounds !== false);
         window.Effects.applyAccent(data.settings.accent || 'lime');
         window.Effects.applyTheme(data.settings.theme || 'dark');
+        if (window.Winter) {
+          const winterOn = Boolean(data.settings.winterTheme)
+            || (data.settings.winterAuto !== false && window.Winter.inSeason());
+          if (winterOn) window.Winter.start(data.settings.winter || {});
+        }
+
+
       }
+      if (window.AppBg) window.AppBg.apply(data.settings.bg || {});
       App.state.accounts = { current: data.accounts.current, list: data.accounts.list || [] };
       App.state.currentAccount = (data.accounts.list || []).find((a) => a.id === data.accounts.current) || null;
       App.state.instances = Array.isArray(instancesList) ? instancesList : [];
