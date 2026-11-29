@@ -116,7 +116,9 @@ jobs:
           try {
             $upload = $raw | ConvertFrom-Json
           } catch {
-            Write-Host "VirusTotal ответил не JSON — шаг пропущен: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))"
+            $snippet = ($raw -join ' ').Trim()
+            if ($snippet.Length -gt 200) { $snippet = $snippet.Substring(0, 200) }
+            Write-Host "VirusTotal ответил не JSON — шаг пропущен: $snippet"
             exit 0
           }
           $analysisId = $upload.data.id
