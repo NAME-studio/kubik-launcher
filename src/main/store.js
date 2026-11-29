@@ -7,6 +7,10 @@ const secrets = require('./secrets');
 const { ensureDir } = require('./util');
 
 const DEFAULT_SETTINGS = {
+    winterTheme: false,
+    winterAuto: true,
+  winter: { color: '#ffd166', brightness: 0.9, mode: 'breath', speed: 1, density: 16 },
+  bg: { on: false, image: '', video: '', fit: 'cover', blur: 0, dim: 35 },
   memoryMB: 4096,
   javaPath: '',
   jvmArgs: '-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1',
@@ -85,6 +89,7 @@ function load() {
   if (!settings.firebaseProjectId) settings.firebaseProjectId = DEFAULT_SETTINGS.firebaseProjectId;
   if (settings.resolution && typeof settings.resolution === 'object') {
     settings.resolution = { ...DEFAULT_SETTINGS.resolution, ...settings.resolution };
+    settings.bg = { ...DEFAULT_SETTINGS.bg, ...(settings.bg || {}) };
   }
   if (secrets.needsProtection(rawSettings, secrets.SETTINGS_FIELDS)) {
     writeJson(paths.configFile(), secrets.protectSettings(settings));

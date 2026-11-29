@@ -98,7 +98,7 @@ function updateInstance(id, patch) {
   if (!instance) throw new Error('Сборка не найдена');
   const allowed = [
     'name', 'mcVersion', 'loader', 'memoryMB', 'javaPath', 'jvmArgs', 'gameArgs',
-    'resolution', 'fullscreen', 'cover', 'icon', 'modpack', 'notes', 'sharedPack',
+    'resolution', 'fullscreen', 'cover', 'coverUrl', 'icon', 'iconUrl', 'modpack', 'notes', 'sharedPack',
   ];
   for (const key of allowed) {
     if (patch[key] !== undefined) instance[key] = patch[key];

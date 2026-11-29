@@ -1,0 +1,138 @@
+/* ── Зимняя тема: гирлянды и снег ───────────────────────────────── */
+
+#winter-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* передний план: гирлянда и крупные мягкие снежинки — поверх интерфейса */
+#winter-fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 40;
+}
+
+/* морозная дымка по краям окна: снег уходит за контент, карточки остаются читаемыми */
+html.winter body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(120% 70% at 50% -25%, rgba(120, 180, 255, 0.14), transparent 62%),
+    radial-gradient(90% 60% at 0% 100%, rgba(120, 170, 235, 0.10), transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, rgba(120, 170, 235, 0.10), transparent 60%);
+}
+
+#winter-garlands {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 90px;
+  pointer-events: none;
+  z-index: 61;
+  --garland-color: #ffd166;
+  --garland-glow: 3.2;
+  --garland-speed: 1s;
+}
+
+.garland-wire {
+  fill: none;
+  stroke: rgba(120, 140, 165, 0.45);
+  stroke-width: 1.4;
+}
+
+.garland-bulb {
+  fill: var(--garland-color);
+  filter: drop-shadow(0 0 var(--garland-glow) var(--garland-color));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: var(--garland-speed);
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+
+/* режимы мигания */
+#winter-garlands[data-mode='steady'] .garland-bulb {
+  animation-name: none;
+}
+
+#winter-garlands[data-mode='breath'] .garland-bulb {
+  animation-name: winter-breath;
+}
+
+#winter-garlands[data-mode='blink'] .garland-bulb {
+  animation-name: winter-blink;
+  animation-duration: calc(var(--garland-speed) * 1.4);
+}
+
+#winter-garlands[data-mode='chase'] .garland-bulb {
+  animation-name: winter-chase;
+  animation-duration: calc(var(--garland-speed) * 2.4);
+}
+
+@keyframes winter-breath {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes winter-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0.18; }
+  100% { opacity: 1; }
+}
+
+@keyframes winter-chase {
+  0%, 20% { opacity: 1; transform: scale(1.18); }
+  40%, 100% { opacity: 0.35; transform: scale(0.94); }
+}
+
+/* снежинки не должны мешать чтению: под ними контент остаётся кликабельным */
+html.winter .page {
+  position: relative;
+  z-index: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garland-bulb {
+    animation: none !important;
+  }
+
+  #winter-snow {
+    display: none;
+  }
+}
+
+
+
+/* зимняя тема перекрашивает сам интерфейс: холодные фон и панели.
+   Акцент ставится в JS (Effects.applyAccent), потому что он живёт inline-стилем. */
+html.winter {
+  --bg: #060b14;
+  --bg-2: #0a1220;
+  --panel: #0e1828;
+  --panel-2: #121e30;
+  --panel-3: #17263b;
+  --border: #1f334d;
+  --border-soft: #16253a;
+  --tint: rgba(140, 190, 255, 0.04);
+}
+
+html[data-theme='light'].winter {
+  --bg: #eef4fb;
+  --bg-2: #e6eef9;
+  --panel: #ffffff;
+  --panel-2: #f4f8fd;
+  --panel-3: #eaf1fa;
+  --border: #cfddec;
+  --border-soft: #dde8f4;
+}
