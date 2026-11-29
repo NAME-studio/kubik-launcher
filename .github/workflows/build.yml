@@ -101,13 +101,24 @@ jobs:
           }
           $version = "${{ steps.version.outputs.value }}"
           $setup = "release/KubikLauncher-Setup-$version.exe"
+          if (-not (Test-Path -LiteralPath $setup)) {
+            Write-Host "Установщик $setup не найден — шаг пропущен."
+            exit 0
+          }
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLower()
           Write-Host "Отправляю $setup в VirusTotal ($sha)"
 
-          $upload = curl.exe -sS --request POST `
+          $raw = curl.exe -sS --request POST `
             --url https://www.virustotal.com/api/v3/files `
             --header "x-apikey: $env:VT_API_KEY" `
-            --form "file=@$setup" | ConvertFrom-Json
+            --form "file=@$setup"
+          $upload = $null
+          try {
+            $upload = $raw | ConvertFrom-Json
+          } catch {
+            Write-Host "VirusTotal ответил не JSON — шаг пропущен: $($raw.Substring(0, [Math]::Min(200, $raw.Length)))"
+            exit 0
+          }
           $analysisId = $upload.data.id
           if (-not $analysisId) {
             Write-Host "VirusTotal не вернул id анализа, шаг пропущен."
@@ -117,8 +128,15 @@ jobs:
           $status = ""
           for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 20
-            $report = curl.exe -sS --url "https://www.virustotal.com/api/v3/analyses/$analysisId" `
-              --header "x-apikey: $env:VT_API_KEY" | ConvertFrom-Json
+            $reportRaw = curl.exe -sS --url "https://www.virustotal.com/api/v3/analyses/$analysisId" `
+              --header "x-apikey: $env:VT_API_KEY"
+            $report = $null
+            try {
+              $report = $reportRaw | ConvertFrom-Json
+            } catch {
+              Write-Host "VirusTotal ответил не JSON при проверке отчёта — ссылку не трогаю."
+              exit 0
+            }
             $status = $report.data.attributes.status
             Write-Host "попытка $($i + 1): статус $status"
             if ($status -eq "completed") { break }
