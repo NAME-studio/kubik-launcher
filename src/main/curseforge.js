@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const paths = require('./paths');
 const store = require('./store');
 const net = require('./net');
@@ -76,20 +77,68 @@ function mapItem(mod) {
   };
 }
 
-async function search({ projectType = 'mod', query = '', gameVersion, loader, index = 0, limit = 12 }) {
+const searchCache = new Map();
+const SEARCH_TTL = 2 * 60 * 1000;
+const SEARCH_DISK_TTL = 6 * 60 * 60 * 1000;
+
+function searchCacheFile(key) {
+  const hash = crypto.createHash('sha1').update(key).digest('hex');
+  return path.join(paths.cache(), 'cf-catalog', `${hash}.json`);
+}
+
+function readSearchDisk(key) {
+  try {
+    const file = searchCacheFile(key);
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!raw || !raw.data || Date.now() - Number(raw.time || 0) > SEARCH_DISK_TTL) return null;
+    return raw.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeSearchDisk(key, data) {
+  try {
+    const file = searchCacheFile(key);
+    ensureDir(path.dirname(file));
+    fs.writeFileSync(file, JSON.stringify({ time: Date.now(), data }));
+  } catch {
+    /* кэш не критичен */
+  }
+}
+
+const SORT_FIELDS = { relevance: 1, downloads: 6, follows: 2, newest: 11, updated: 3 };
+
+async function search({ projectType = 'mod', query = '', gameVersion, loader, index = 0, limit = 12, sort = 'relevance' }) {
+  const sortField = SORT_FIELDS[sort] || (query ? 1 : 2);
   const params = {
     gameId: GAME_ID,
     classId: CLASS_IDS[projectType] || CLASS_IDS.mod,
     searchFilter: query || undefined,
     gameVersion: gameVersion || undefined,
     modLoaderType: loader && LOADER_IDS[loader] ? LOADER_IDS[loader] : undefined,
-    sortField: query ? 1 : 2,
+    sortField: sort === 'relevance' && !query ? 2 : sortField,
     sortOrder: 'desc',
     index,
     pageSize: limit,
   };
+  const cacheKey = JSON.stringify(params);
+  const cached = searchCache.get(cacheKey);
+  if (cached && Date.now() - cached.time < SEARCH_TTL) return cached.data;
+  const fromDisk = readSearchDisk(cacheKey);
+  if (fromDisk) {
+    searchCache.set(cacheKey, { time: Date.now(), data: fromDisk });
+    return fromDisk;
+  }
   const data = await request('/mods/search', params);
-  return { hits: (data.data || []).map(mapItem), total: (data.pagination && data.pagination.totalCount) || 0 };
+  const result = { hits: (data.data || []).map(mapItem), total: (data.pagination && data.pagination.totalCount) || 0 };
+  if (result.hits.length) {
+    if (searchCache.size > 120) searchCache.clear();
+    searchCache.set(cacheKey, { time: Date.now(), data: result });
+    writeSearchDisk(cacheKey, result);
+  }
+  return result;
 }
 
 const shotCache = new Map();

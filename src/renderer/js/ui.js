@@ -196,19 +196,18 @@
     root.classList.add('open');
 
     function close() {
+      if (onBackdrop) root.removeEventListener('mousedown', onBackdrop);
       root.classList.remove('open');
       root.innerHTML = '';
       if (options.onClose) options.onClose();
     }
 
+    let onBackdrop = null;
     if (options.closable !== false) {
-      root.addEventListener(
-        'mousedown',
-        (event) => {
-          if (event.target === root) close();
-        },
-        { once: true },
-      );
+      onBackdrop = (event) => {
+        if (event.target === root) close();
+      };
+      root.addEventListener('mousedown', onBackdrop);
     }
 
     return { close, body, box, actions: options.actions || [] };

@@ -25,6 +25,7 @@ window.Views.contentView = (config) => {
     instanceId: null,
     noInstance: false,
     anyVersion: true,
+    hideInstalled: false,
     installed: null,
     installedQuery: '',
     updates: null,
@@ -72,7 +73,8 @@ window.Views.contentView = (config) => {
   }
 
   function cacheKey(params) {
-    return `content:${params.projectType}:${params.gameVersion || ''}:${params.loader || ''}:${(params.categories || []).join(',')}:${params.query}:${params.index}:${params.offset}`;  }
+    return `content:${s.source}:${params.projectType}:${params.gameVersion || ''}:${params.loader || ''}:${(params.categories || []).join(',')}:${params.query}:${params.index}:${params.offset}`;
+  }
 
   async function search(append = false) {
     const token = ++s.token;
@@ -89,7 +91,9 @@ window.Views.contentView = (config) => {
       const key = cacheKey(params);
       const cached = App.state.contentCache && App.state.contentCache[key];
       let result;
-      if (s.source === 'curse') {
+      if (cached && Date.now() - cached.time < 180000) {
+        result = cached.data;
+      } else if (s.source === 'curse') {
         result = await UI.req(
           window.api.content.curseSearch({
             projectType: params.projectType,
@@ -98,14 +102,40 @@ window.Views.contentView = (config) => {
             loader: params.loader,
             index: params.offset,
             limit: params.limit,
+            sort: s.sort,
           }),
         );
-      } else if (cached && Date.now() - cached.time < 180000) {
-        result = cached.data;
+        App.state.contentCache = App.state.contentCache || {};
+        App.state.contentCache[key] = { time: Date.now(), data: result };
       } else {
         result = await UI.req(window.api.content.search(params));
         App.state.contentCache = App.state.contentCache || {};
         App.state.contentCache[key] = { time: Date.now(), data: result };
+      }
+      if (!append && s.source !== 'curse' && params.query && result.hits.length < 6) {
+        try {
+          const extra = await UI.req(
+            window.api.content.curseSearch({
+              projectType: params.projectType,
+              query: params.query,
+              gameVersion: params.gameVersion,
+              loader: params.loader,
+              index: 0,
+              limit: 8,
+              sort: s.sort,
+            }),
+          );
+          const seen = new Set(result.hits.map((hit) => normName(hit.title)));
+          const add = (extra.hits || []).filter((hit) => {
+            const name = normName(hit.title);
+            if (seen.has(name)) return false;
+            seen.add(name);
+            return true;
+          });
+          if (add.length) result = { ...result, hits: result.hits.concat(add.slice(0, 8)) };
+        } catch {
+          /* CurseForge без ключа или недоступен — остаёмся на Modrinth */
+        }
       }
       if (token !== s.token) return;
       s.hits = append ? s.hits.concat(result.hits) : result.hits;
@@ -341,6 +371,7 @@ window.Views.contentView = (config) => {
         'div',
         { class: 'mod-main' },
         UI.el('div', { class: 'mod-title', text: item.title }),
+        item.source === 'curse' ? UI.el('span', { class: 'badge cf-badge', text: 'CurseForge' }) : null,
         UI.el('div', { class: 'mod-desc', text: cleanText(item.description, 130) }),
         UI.el(
           'div',
@@ -466,8 +497,23 @@ window.Views.contentView = (config) => {
       return;
     }
 
+    const visible = s.hideInstalled ? s.hits.filter((item) => !isInstalled(item)) : s.hits;
+    if (!visible.length) {
+      host.append(
+        UI.el('div', { class: 'card empty' },
+          UI.el('h3', {}, 'Всё найденное уже установлено'),
+          UI.el('p', {}, 'Снимите фильтр «Скрыть установленные», чтобы увидеть эти элементы.'),
+          UI.el('div', { class: 'row', style: { gap: '8px', justifyContent: 'center' } },
+            UI.el('button', { class: 'btn sm primary', onclick: () => { s.hideInstalled = false; renderResults(); } }, 'Показать все'),
+          ),
+        ),
+      );
+      return;
+    }
+    const shownNote = s.hideInstalled ? ` · показано ${visible.length} без установленных` : ` · показано ${visible.length}`;
+    host.append(UI.el('div', { class: 'result-count tiny muted' }, `Найдено ${Number(s.total || 0).toLocaleString('ru-RU')}${shownNote}`));
     const grid = UI.el('div', { class: 'mod-grid' });
-    for (const item of s.hits) grid.append(modCard(item));
+    for (const item of visible) grid.append(modCard(item));
     host.append(grid);
 
     if (s.hits.length < s.total) {
@@ -1370,6 +1416,37 @@ window.Views.contentView = (config) => {
     });
 
     toolbar.append(searchBox, sortSelect);
+
+    if (needsInstance) {
+      const hideBtn = UI.el('button', {
+        class: `btn sm${s.hideInstalled ? ' primary' : ' ghost'}`,
+        title: 'Прятать то, что уже стоит в выбранной сборке',
+        onclick: () => {
+          s.hideInstalled = !s.hideInstalled;
+          hideBtn.className = `btn sm${s.hideInstalled ? ' primary' : ' ghost'}`;
+          renderResults();
+        },
+      }, UI.icon('check'), 'Скрыть установленные');
+      toolbar.append(hideBtn);
+    }
+
+    const resetBtn = UI.el('button', {
+      class: 'btn sm ghost icon-only',
+      title: 'Сбросить поиск и фильтры',
+      onclick: () => {
+        s.query = '';
+        s.sort = 'relevance';
+        s.hideInstalled = false;
+        s.anyVersion = true;
+        const input = toolbar.querySelector('.search input');
+        if (input) input.value = '';
+        const sortBox = toolbar.querySelector('select');
+        if (sortBox) sortBox.value = 'relevance';
+        s.tab = 'browse';
+        App.refresh();
+      },
+    }, UI.icon('refresh'));
+    toolbar.append(resetBtn);
     return toolbar;
   }
 
@@ -1380,6 +1457,12 @@ window.Views.contentView = (config) => {
       if (needsInstance && !s.instanceId) {
         const instance = App.instance();
         s.instanceId = instance ? instance.id : null;
+      }
+      if (!s.prefsApplied) {
+        const prefs = App.state.settings || {};
+        if (prefs.catalogSource === 'curse' && curseType) s.source = 'curse';
+        s.hideInstalled = prefs.catalogHideInstalled === true;
+        s.prefsApplied = true;
       }
 
       const tabs = UI.el('div', { class: 'tabs' });

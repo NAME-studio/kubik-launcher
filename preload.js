@@ -12,6 +12,7 @@ const EVENTS = [
   'launch:state',
   'update:status',
   'friends:update',
+  'instances:changed',
 ];
 
 function invoke(channel, payload) {
@@ -79,6 +80,8 @@ contextBridge.exposeInMainWorld('api', {
     openFolder: (id) => invoke('instances:open-folder', { id }),
     exportPack: (id, withSaves) => invoke('instances:export', { id, withSaves }),
     importPack: () => invoke('instances:import'),
+    scanImporters: () => invoke('importer:scan'),
+    importFolder: (options) => invoke('importer:import', options),
     options: (id) => invoke('instances:options-get', { id }),
     saveOptions: (id, patch) => invoke('instances:options-save', { id, patch }),
   },
@@ -95,6 +98,7 @@ contextBridge.exposeInMainWorld('api', {
     diagnoseLog: (instanceId) => invoke('diagnose:log', { instanceId }),
     diagnoseFile: (file) => invoke('diagnose:file', { file }),
     diagnoseFix: (instanceId, kind) => invoke('diagnose:fix', { instanceId, kind }),
+    diagnoseReport: (instanceId) => invoke('diagnose:report', { instanceId }),
     shots: (instanceId) => invoke('shots:list', { instanceId }),
     openShot: (instanceId, name) => invoke('shots:open', { instanceId, name }),
     revealShot: (instanceId, name) => invoke('shots:reveal', { instanceId, name }),

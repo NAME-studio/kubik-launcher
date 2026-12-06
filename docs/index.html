@@ -810,7 +810,7 @@
         </defs>
       </svg>
       Kubik Launcher
-      <small data-version>1.3.0</small>
+      <small data-version>1.3.1</small>
     </a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Меню</button>
     <nav class="nav" id="nav" aria-label="Основная навигация">
@@ -831,7 +831,7 @@
   <section class="hero">
     <div class="wrap">
       <div class="hero-copy">
-        <p class="eyebrow"><b data-version>1.3.0</b> Windows 10/11 · бесплатно · MIT</p>
+        <p class="eyebrow"><b data-version>1.3.1</b> Windows 10/11 · бесплатно · MIT</p>
         <h1>Майнкрафт запускается <em>за пару секунд</em></h1>
         <p class="lead">
           Kubik Launcher проверяет файлы игры один раз, кэширует Java и больше не пересчитывает хеши
@@ -842,7 +842,7 @@
           <a class="btn primary" data-download="setup" href="https://github.com/NAME-studio/kubik-launcher/releases/latest">
             Скачать установщик
           </a>
-          <a class="btn" data-download="portable" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.0/KubikLauncher.exe">
+          <a class="btn" data-download="portable" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/KubikLauncher.exe">
             Портативная версия (один exe)
           </a>
           <a class="btn" href="https://discord.gg/VCemrH6M44" rel="noopener">Discord</a>
@@ -1076,8 +1076,8 @@
           <strong>Windows показывает предупреждение?</strong> Установщик пока не подписан сертификатом, поэтому SmartScreen
           может написать «Windows защитила ваш компьютер». Нажмите «Подробнее» → «Выполнить в любом случае»
           или сверьте контрольную сумму с
-          <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.0/SHA256SUMS.txt">SHA256SUMS.txt</a>.
-          Проверить файл можно командой <code>certutil -hashfile KubikLauncher-Setup-<span data-version>1.3.0</span>.exe SHA256</code>.
+          <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/SHA256SUMS.txt">SHA256SUMS.txt</a>.
+          Проверить файл можно командой <code>certutil -hashfile KubikLauncher-Setup-<span data-version>1.3.1</span>.exe SHA256</code>.
           Установщик проверен в
           <a href="https://www.virustotal.com/gui/file/6c558ae8cf7a91a3c87ed9be9a5b291d316632918f46e3c5e6e52319afec948f">VirusTotal</a>
           (версия 1.1.9).
@@ -1097,6 +1097,24 @@
 
       <div class="timeline">
 <article class="release">
+<div>
+<div class="ver">1.3.1</div>
+<span class="date">декабрь 2026</span>
+</div>
+<ul>
+<li>Импорт сборок из других лаунчеров: Prism, MultiMC, TLauncher, CurseForge, Modrinth App и ATLauncher — с поиском, группами по лаунчерам и копированием сборки целиком. Там же импорт <code>.zip</code> и <code>.mrpack</code>.</li>
+<li>Установка и проверка файлов больше не подвешивают лаунчер: главный процесс отдаёт управление между файлами, окно отвечает даже на большой сборке.</li>
+<li>Неперехваченные ошибки пишутся в <code>launcher-crash.log</code> — если что-то падает, видно причину.</li>
+<li>Бейдж «обновлений: N» на карточке сборки, проверка идёт в фоне с кэшем на 30 минут; список сборок обновляется сам после создания и импорта.</li>
+<li>Главная открывает последнюю запущенную сборку.</li>
+<li>Кнопка «Оптимизировать сборку»: ModernFix, ImmediatelyFast, FerriteCore, EntityCulling, MemoryLeakFix под версию и загрузчик.</li>
+<li>Кнопка «Подобрать» у памяти считает объём по ОЗУ компьютера и числу модов.</li>
+<li>Сортировка в каталоге CurseForge: по загрузкам, новизне и дате обновления.</li>
+<li>Настройки: фиксированный порядок блоков в двух колонках, «Диагностика» переехала вправо.</li>
+<li>У друзей убрана лишняя кнопка «Скопировать код» — код копируется кликом.</li>
+</ul>
+</article>
+                        <article class="release">
 <div>
 <div class="ver">1.3.0</div>
 <span class="date">ноябрь 2026</span>
@@ -1397,7 +1415,7 @@
       <h4>Ссылки</h4>
       <a href="https://github.com/NAME-studio/kubik-launcher">Исходники</a>
       <a href="https://github.com/NAME-studio/kubik-launcher/releases">Релизы</a>
-      <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.0/SHA256SUMS.txt">Контрольные суммы</a>
+      <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/SHA256SUMS.txt">Контрольные суммы</a>
       <a href="https://github.com/NAME-studio/kubik-launcher/issues/new?template=bug_report.yml">Сообщить о баге</a>
       <a href="https://discord.gg/VCemrH6M44" rel="noopener">Discord</a>
       <a href="privacy.html">Конфиденциальность</a>
@@ -1436,7 +1454,7 @@
 
   (function () {
     var REPO = 'NAME-studio/kubik-launcher';
-    var FALLBACK_VERSION = '1.2.9';
+    var FALLBACK_VERSION = '1.3.1';
 
     var setVersion = function (version) {
       if (!version) return;

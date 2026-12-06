@@ -27,6 +27,27 @@ const LEGACY_DIRS = [path.join(APP_DATA, 'KubikLauncher'), path.join(APP_DATA, '
 app.setPath('userData', USER_DATA);
 app.setPath('sessionData', path.join(USER_DATA, 'cache', 'chromium'));
 
+function writeCrashLog(kind, error) {
+  try {
+    const detail = error && error.stack ? error.stack : String((error && error.message) || error);
+    fs.appendFileSync(
+      path.join(USER_DATA, 'launcher-crash.log'),
+      `${new Date().toISOString()} [${kind}] ${detail}\n`,
+    );
+  } catch {
+    /* лог не критичен */
+  }
+}
+
+process.on('uncaughtException', (error) => {
+  writeCrashLog('uncaughtException', error);
+  console.error('[uncaughtException]', error && error.stack ? error.stack : error);
+});
+process.on('unhandledRejection', (reason) => {
+  writeCrashLog('unhandledRejection', reason);
+  console.error('[unhandledRejection]', reason);
+});
+
 const paths = require('./src/main/paths');
 const store = require('./src/main/store');
 const secrets = require('./src/main/secrets');
@@ -34,6 +55,7 @@ const { isNetworkError } = require('./src/main/neterr');
 const firebaseAuth = require('./src/main/firebase-auth');
 const mojang = require('./src/main/mojang');
 const instances = require('./src/main/instances');
+const importer = require('./src/main/importer');
 const launcher = require('./src/main/launch');
 const ely = require('./src/main/ely');
 const microsoft = require('./src/main/microsoft');
@@ -876,6 +898,15 @@ function registerIpc() {
       return instance;
     }),
   );
+  ipcMain.handle('importer:scan', wrap(() => importer.scan()));
+  ipcMain.handle(
+    'importer:import',
+    wrap((options) => {
+      const result = importer.importFolder(options || {});
+      emit('instances:changed', {});
+      return result;
+    }),
+  );
 
   ipcMain.handle(
     'game:prepare-all',
@@ -1013,6 +1044,31 @@ function registerIpc() {
   ipcMain.handle('diagnose:log', wrap(({ instanceId }) => diagnose.diagnoseLog(instanceId)));
   ipcMain.handle('diagnose:file', wrap(({ file }) => diagnose.analyzeFile(file)));
   ipcMain.handle('diagnose:fix', wrap(({ instanceId, kind }) => diagnose.applyFix(instanceId, kind)));
+  ipcMain.handle('diagnose:report', wrap(({ instanceId }) => {
+    const data = diagnose.diagnoseInstance(instanceId);
+    const lines = [
+      'Kubik Launcher — отчёт диагностики',
+      `Сборка: ${instanceId}`,
+      `Модов: ${data.mods}, отключено: ${data.disabled}, память: ${data.memory} МБ`,
+      `Лог: ${data.logFile || 'нет'}`,
+      `Краш-репорт: ${data.crashFile || 'нет'}`,
+      '',
+    ];
+    if (!data.findings.length) {
+      lines.push('Проблем не найдено.');
+    } else {
+      data.findings.forEach((item, index) => {
+        lines.push(`${index + 1}. [${item.level}] ${item.title}`);
+        if (item.detail) lines.push(`   ${item.detail}`);
+        if (item.action) lines.push(`   Что делать: ${item.action}`);
+        if (item.mods && item.mods.length) lines.push(`   Моды: ${item.mods.join(', ')}`);
+        lines.push('');
+      });
+    }
+    const text = lines.join('\n').trim();
+    clipboard.writeText(text);
+    return { chars: text.length };
+  }));
   ipcMain.handle('shots:list', wrap(({ instanceId }) => shots.list(instanceId)));
   ipcMain.handle('shots:open', wrap(({ instanceId, name }) => shell.openPath(shots.fullPath(instanceId, name))));
   ipcMain.handle('shots:remove', wrap(({ instanceId, name }) => shots.remove(instanceId, name)));

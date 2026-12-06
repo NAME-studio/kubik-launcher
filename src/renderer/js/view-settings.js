@@ -916,6 +916,29 @@ window.Views.settings = (() => {
     return card;
   }
 
+  function catalogCard() {
+    const settings = App.state.settings;
+    const card = UI.el('div', { class: 'card pad' });
+    card.append(UI.el('div', { class: 'card-head' }, UI.el('div', { class: 'card-title' }, UI.icon('grid'), 'Каталог')));
+    const sourceSelect = UI.el(
+      'select',
+      { class: 'select' },
+      UI.el('option', { value: 'modrinth', text: 'Modrinth — без ключа и настроек' }),
+      UI.el('option', { value: 'curse', text: 'CurseForge — нужен бесплатный ключ' }),
+    );
+    sourceSelect.value = settings.catalogSource === 'curse' ? 'curse' : 'modrinth';
+    sourceSelect.addEventListener('change', () => save({ catalogSource: sourceSelect.value }));
+    card.append(
+      UI.el('div', { class: 'setting-block' },
+        UI.el('div', { class: 'field' }, UI.el('label', {}, 'Источник по умолчанию'), sourceSelect),
+        switchRow('Скрывать установленное', 'В каталоге сразу прятать то, что уже стоит в сборке', settings.catalogHideInstalled === true, (v) => save({ catalogHideInstalled: v })),
+        UI.el('p', { class: 'tiny muted', style: { marginTop: '8px' } },
+          'Если на Modrinth мало результатов, каталог сам добирает их из CurseForge — без дублей.'),
+      ),
+    );
+    return card;
+  }
+
   return {
     title: 'Настройки',
     kicker: 'Лаунчер и игра',
@@ -1003,9 +1026,9 @@ window.Views.settings = (() => {
           label: 'Игра',
           icon: 'play',
           cards: [
-            { node: performance, weight: 6 },
-            { node: javaCard(), weight: 4 },
-            { node: perfPresetCard(), weight: 2 },
+            { node: performance },
+            { node: perfPresetCard() },
+            { node: javaCard(), col: 'right' },
           ],
         },
         {
@@ -1013,13 +1036,14 @@ window.Views.settings = (() => {
           label: 'Лаунчер',
           icon: 'settings',
           cards: [
-            { node: launcher, weight: 7 },
-            { node: updateCard(), weight: 4 },
-            { node: filesCard(), weight: 4 },
-            { node: appearanceCard(), weight: 4 },
-            { node: backgroundCard(), weight: 4 },
-        { node: winterCard(), weight: 4 },
-            { node: diagnoseCard(), weight: 3 },
+            { node: launcher },
+            { node: updateCard(), col: 'right' },
+            { node: filesCard(), col: 'right' },
+            { node: appearanceCard() },
+            { node: backgroundCard(), col: 'right' },
+            { node: winterCard() },
+            { node: catalogCard(), col: 'right' },
+            { node: diagnoseCard(), col: 'right' },
           ],
         },
         {
@@ -1027,16 +1051,16 @@ window.Views.settings = (() => {
           label: 'Аккаунт',
           icon: 'user',
           cards: [
-            { node: accountCard(), weight: 5 },
-            { node: cloudCard(), weight: 3 },
-            { node: discordCard(), weight: 3 },
+            { node: accountCard() },
+            { node: cloudCard(), col: 'right' },
+            { node: discordCard(), col: 'right' },
           ],
         },
         {
           id: 'about',
           label: 'О лаунчере',
           icon: 'info',
-          cards: [{ node: about, weight: 5 }],
+          cards: [{ node: about, weight: 5 }, ],
         },
       ];
       const panes = new Map();
@@ -1045,16 +1069,9 @@ window.Views.settings = (() => {
         const single = group.cards.length < 2;
         const left = UI.el('div', { class: 'settings-col' });
         const right = single ? null : UI.el('div', { class: 'settings-col' });
-        let leftWeight = 0;
-        let rightWeight = 0;
         for (const card of group.cards) {
-          if (single || leftWeight <= rightWeight) {
-            left.append(card.node);
-            leftWeight += card.weight;
-          } else {
-            right.append(card.node);
-            rightWeight += card.weight;
-          }
+          if (!single && card.col === 'right') right.append(card.node);
+          else left.append(card.node);
         }
         const pane = single
           ? UI.el('div', { class: 'settings-cols single' }, left)
