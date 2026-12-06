@@ -396,20 +396,48 @@ window.Views.skins = (() => {
         UI.el('div', { class: 'skin-tile-actions' }, buttons),
       );
 
+    const galleryQuery = UI.el('input', {
+      class: 'input',
+      placeholder: 'Поиск в галерее по имени',
+      oninput: UI.debounce(() => paintGallery(), 200),
+    });
+    const gallerySort = UI.el(
+      'select',
+      { class: 'select', style: { maxWidth: '180px' } },
+      UI.el('option', { value: 'new', text: 'Сначала новые' }),
+      UI.el('option', { value: 'name', text: 'По имени' }),
+    );
+    gallerySort.addEventListener('change', () => paintGallery());
+    const galleryInfo = UI.el('div', { class: 'tiny muted' });
+
     const paintGallery = async () => {
       UI.clear(saved);
       let items = [];
       try {
         items = await UI.req(window.api.skins.gallery());
       } catch (error) {
+        galleryInfo.textContent = '';
         saved.append(UI.el('div', { class: 'tiny muted', text: `Галерея недоступна: ${error.message}` }));
         return;
       }
       if (!items.length) {
+        galleryInfo.textContent = 'Галерея пуста';
         saved.append(UI.el('div', { class: 'tiny muted', text: 'Галерея пуста.' }));
         return;
       }
-      for (const item of items) {
+      const query = galleryQuery.value.trim().toLowerCase();
+      let shown = items.filter((item) => !query || String(item.name || '').toLowerCase().includes(query));
+      if (gallerySort.value === 'name') {
+        shown = shown.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+      }
+      galleryInfo.textContent = query || shown.length !== items.length
+        ? `Найдено ${shown.length} из ${items.length}`
+        : `Скинов в галерее: ${items.length}`;
+      if (!shown.length) {
+        saved.append(UI.el('div', { class: 'tiny muted', text: 'По этому запросу ничего нет.' }));
+        return;
+      }
+      for (const item of shown) {
         saved.append(
           tile(
             item.dataUrl,
@@ -489,6 +517,8 @@ window.Views.skins = (() => {
       status,
       found,
       UI.el('div', { class: 'skin-sub', text: 'Моя галерея' }),
+      UI.el('div', { class: 'row', style: { gap: '8px', marginBottom: '8px', flexWrap: 'wrap' } }, galleryQuery, gallerySort),
+      galleryInfo,
       saved,
     );
   }

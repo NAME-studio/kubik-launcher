@@ -29,23 +29,56 @@ window.Views.home = (() => {
       App.go('instances');
       return;
     }
-    const select = UI.el('select', { class: 'select' });
-    for (const item of list) {
-      const option = UI.el('option', { value: item.id, text: `${item.name} • ${item.mcVersion}` });
-      if (item.id === App.state.selectedInstanceId) option.selected = true;
-      select.append(option);
-    }
+    let chosen = App.state.selectedInstanceId || (list[0] && list[0].id) || null;
+    const host = UI.el('div', { class: 'instance-pick' });
+
+    const paint = () => {
+      UI.clear(host);
+      for (const item of list) {
+        const loader = item.loader && item.loader.type && item.loader.type !== 'vanilla' ? ` • ${item.loader.type}` : '';
+        const mods = Array.isArray(item.mods) ? item.mods.length : null;
+        const meta = [`Minecraft ${item.mcVersion}${loader}`];
+        if (mods !== null) meta.push(`модов: ${mods}`);
+        const row = UI.el(
+          'div',
+          {
+            class: `instance-pick-item${item.id === chosen ? ' active' : ''}`,
+            tabindex: '0',
+            role: 'button',
+            onclick: () => {
+              chosen = item.id;
+              paint();
+            },
+            onkeydown: (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                chosen = item.id;
+                paint();
+              }
+            },
+          },
+          UI.el("div", { class: 'grow' },
+            UI.el('div', { class: 'instance-pick-name', text: item.name }),
+            UI.el('div', { class: 'instance-pick-meta', text: meta.join(' • ') }),
+          ),
+          item.id === chosen ? UI.icon('check') : null,
+        );
+        host.append(row);
+      }
+    };
+    paint();
+
     UI.modal({
       title: 'Сменить сборку',
       subtitle: 'Выбранная сборка показывается на главной, её и запустит кнопка «Играть»',
-      body: UI.el('div', { class: 'field' }, UI.el('label', {}, 'Сборка'), select),
+      body: host,
       actions: [
         { label: 'Отмена', kind: 'ghost' },
         {
           label: 'Выбрать',
           kind: 'primary',
           onClick: () => {
-            App.setInstance(select.value);
+            if (!chosen) return;
+            App.setInstance(chosen);
             App.refresh();
           },
         },

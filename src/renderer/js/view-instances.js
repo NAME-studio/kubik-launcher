@@ -17,6 +17,191 @@ window.Views.instances = (() => {
     return App.state.manifest;
   }
 
+  // Рекомендация памяти: четверть ОЗУ, шаг 512 МБ, с надбавкой на большие сборки
+  function recommendMemory(modsCount = 0) {
+    const totalMB = Math.round((App.state.info.totalMemory || 8e9) / 1048576);
+    let mb = Math.round((totalMB * 0.25) / 512) * 512;
+    mb = Math.max(2048, Math.min(8192, mb));
+    if (modsCount > 120) mb = Math.min(10240, mb + 1024);
+    return mb;
+  }
+
+  function loaderLabel(loader) {
+    if (!loader || !loader.type || loader.type === 'vanilla') return 'Vanilla';
+    return `${loader.type}${loader.version ? ` ${loader.version}` : ''}`;
+  }
+
+  function releaseVersions(current) {
+    const manifest = App.state.manifest;
+    const list = [];
+    if (manifest && Array.isArray(manifest.versions)) {
+      for (const item of manifest.versions) if (item.type === 'release') list.push(item.id);
+    }
+    const fallback = ['1.21.1', '1.21', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'];
+    const all = (list.length ? list : fallback).slice(0, 80);
+    if (current && !all.includes(current)) all.unshift(current);
+    return all;
+  }
+
+  async function importDialog() {
+    const body = UI.el('div', { class: 'stack' });
+    const scanBox = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '80px' } }));
+    const fileBox = UI.el('div', { class: 'stack' });
+
+    UI.modal({
+      title: 'Импорт сборки',
+      subtitle: 'Из другого лаунчера целиком или из файла .zip / .mrpack',
+      wide: true,
+      body,
+      actions: [{ label: 'Закрыть', kind: 'ghost' }],
+    });
+
+    body.append(
+      UI.el('div', { class: 'inst-section-head' }, UI.icon('download'), 'Из других лаунчеров'),
+      scanBox,
+      UI.el('div', { class: 'inst-section-head' }, UI.icon('file'), 'Из файла'),
+      fileBox,
+    );
+
+    fileBox.append(
+      UI.el('button', {
+        class: 'btn sm',
+        onclick: async () => {
+          try {
+            const created = await window.api.instances.importPack();
+            const instance = created && created.data !== undefined ? created.data : created;
+            if (!instance) return;
+            await App.reloadInstances();
+            App.refresh();
+            UI.toast(`Сборка «${instance.name}» импортирована`, 'success', 7000);
+          } catch (error) {
+            UI.toast(error.message, 'error', 9000);
+          }
+        },
+      }, UI.icon('file'), 'Выбрать .zip / .mrpack'),
+      UI.el('p', { class: 'tiny muted', style: { margin: 0 } }, 'Модпаки CurseForge и Modrinth: моды, конфиги и настройки подтянутся сами.'),
+    );
+
+    const paint = async () => {
+      UI.clear(scanBox);
+      let candidates = [];
+      try {
+        candidates = await UI.req(window.api.instances.scanImporters());
+      } catch (error) {
+        scanBox.append(UI.el('div', { class: 'notice' }, UI.icon('alert'), UI.el('span', {}, error.message)));
+        return;
+      }
+      if (!candidates.length) {
+        scanBox.append(UI.el('p', { class: 'tiny muted', style: { margin: 0 } },
+          'Не нашёл установленных лаунчеров. Можно указать папку вручную — кнопкой ниже.'));
+        scanBox.append(UI.el('button', {
+          class: 'btn sm ghost',
+          onclick: async () => {
+            try {
+              const dir = await UI.req(window.api.pickFolder('Выберите папку сборки'));
+              if (!dir) return;
+              const instance = await UI.req(window.api.instances.importFolder({ path: dir, name: 'Сборка', mcVersion: '1.21.1' }));
+              await App.reloadInstances();
+              App.refresh();
+              UI.toast(`Импортировано: ${instance.instance ? instance.instance.name : ''}`, 'success', 7000);
+            } catch (error) {
+              UI.toast(error.message, 'error', 9000);
+            }
+          },
+        }, UI.icon('folder'), 'Указать папку'));
+        return;
+      }
+      const filterInput = UI.el('input', {
+        class: 'input',
+        placeholder: 'Поиск по названию сборки',
+        oninput: UI.debounce(() => paintRows(), 200),
+      });
+      const listBox = UI.el('div', { class: 'stack' });
+      scanBox.append(filterInput, listBox);
+
+      const groups = new Map();
+      for (const candidate of candidates) {
+        if (!groups.has(candidate.launcher)) groups.set(candidate.launcher, []);
+        groups.get(candidate.launcher).push(candidate);
+      }
+      const expanded = new Set();
+      for (const [launcher, list] of groups) if (list.length <= 5) expanded.add(launcher);
+
+      const rowFor = (candidate) => {
+        const versionSelect = UI.el('select', { class: 'select', style: { maxWidth: '130px' } });
+        const current = candidate.mcVersion || '1.20.1';
+        for (const version of releaseVersions(current)) versionSelect.append(UI.el('option', { value: version, text: version }));
+        versionSelect.value = current;
+        versionSelect.disabled = Boolean(candidate.mcVersion);
+
+        const importBtn = UI.el('button', { class: 'btn sm primary' }, 'Импортировать');
+        importBtn.addEventListener('click', async () => {
+          importBtn.disabled = true;
+          importBtn.textContent = 'Копирую…';
+          try {
+            const result = await UI.req(
+              window.api.instances.importFolder({
+                path: candidate.path,
+                name: candidate.name,
+                mcVersion: versionSelect.value,
+                loader: candidate.loader,
+              }),
+            );
+            const instance = result.instance || result;
+            await App.reloadInstances();
+            App.refresh();
+            UI.toast(`Импортировано: ${instance.name || candidate.name}. Модов: ${result.mods ?? '—'}, миров: ${result.worlds ?? '—'}`, 'success', 9000);
+            await paint();
+          } catch (error) {
+            UI.toast(error.message, 'error', 9000);
+            importBtn.disabled = false;
+            importBtn.textContent = 'Импортировать';
+          }
+        });
+
+        return UI.el('div', { class: 'installed-row', style: { alignItems: 'center' } },
+          UI.el('div', { class: 'mod-icon placeholder', style: { width: '38px', height: '38px' } }, UI.icon('layers')),
+          UI.el('div', { class: 'grow' },
+            UI.el('div', { style: { fontWeight: '600' }, text: candidate.name }),
+            UI.el('div', { class: 'tiny muted', text: `${loaderLabel(candidate.loader)} • модов ${candidate.mods} · миров ${candidate.worlds}` }),
+          ),
+          UI.el('span', { class: 'tiny muted', text: 'Версия' }),
+          versionSelect,
+          importBtn,
+        );
+      };
+
+      const paintRows = () => {
+        UI.clear(listBox);
+        const query = filterInput.value.trim().toLowerCase();
+        for (const [launcher, list] of groups) {
+          const visible = list.filter((candidate) => !query || String(candidate.name || '').toLowerCase().includes(query) || launcher.toLowerCase().includes(query));
+          if (!visible.length) continue;
+          const open = query ? true : expanded.has(launcher);
+          const body = UI.el('div', { class: 'import-group-body', style: { display: open ? '' : 'none' } });
+          const head = UI.el('button', { class: 'import-group-head', type: 'button' },
+            UI.el('span', { class: 'import-chevron', text: open ? '▾' : '▸' }),
+            UI.el('span', { class: 'grow', text: launcher }),
+            UI.el('span', { class: 'badge', text: String(list.length) }),
+          );
+          head.addEventListener('click', () => {
+            if (expanded.has(launcher)) expanded.delete(launcher);
+            else expanded.add(launcher);
+            paintRows();
+          });
+          for (const candidate of visible) body.append(rowFor(candidate));
+          listBox.append(UI.el('div', { class: 'import-group' }, head, body));
+        }
+        if (!listBox.children.length) {
+          listBox.append(UI.el('p', { class: 'tiny muted', style: { margin: 0 } }, 'Ничего не найдено.'));
+        }
+      };
+      paintRows();
+    };
+
+    await paint();
+  }
+
   async function createDialog(prefill = {}) {
     const cached = App.state.manifest || null;
     let versions = cached && Array.isArray(cached.versions) ? cached.versions : [];
@@ -224,7 +409,20 @@ window.Views.instances = (() => {
       UI.el(
         'div',
         { class: 'field' },
-        UI.el('div', { class: 'row between' }, UI.el('label', {}, 'Оперативная память'), memValue),
+        UI.el('div', { class: 'row between' },
+          UI.el('label', {}, 'Оперативная память'),
+          UI.el('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
+            UI.el('button', {
+              class: 'btn sm ghost',
+              title: 'Подобрать по объёму ОЗУ компьютера',
+              onclick: () => {
+                memSlider.value = String(recommendMemory());
+                memSlider.dispatchEvent(new Event('input'));
+              },
+            }, 'Подобрать'),
+            memValue,
+          ),
+        ),
         memSlider,
       ),
       UI.el(
@@ -599,7 +797,20 @@ window.Views.instances = (() => {
 
       section('Память', 'cpu',
         UI.el('div', { class: 'field' },
-          UI.el('div', { class: 'row between' }, UI.el('label', {}, 'Оперативная память'), memValue),
+          UI.el('div', { class: 'row between' },
+          UI.el('label', {}, 'Оперативная память'),
+          UI.el('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
+            UI.el('button', {
+              class: 'btn sm ghost',
+              title: 'Подобрать по объёму ОЗУ компьютера',
+              onclick: () => {
+                memSlider.value = String(recommendMemory());
+                memSlider.dispatchEvent(new Event('input'));
+              },
+            }, 'Подобрать'),
+            memValue,
+          ),
+        ),
           memSlider,
         ),
         presetRow,
@@ -646,6 +857,8 @@ window.Views.instances = (() => {
       section('Действия', 'shield',
         UI.el('div', { class: 'inst-actions' },
           UI.el('button', { class: 'btn sm', onclick: () => diagnoseDialog(instance) }, UI.icon('shield'), 'Проверить сборку'),
+          UI.el('button', { class: 'btn sm primary', onclick: () => autoRepair(instance) }, UI.icon('check'), 'Проверить и починить'),
+          UI.el('button', { class: 'btn sm', onclick: () => optimizeInstance(instance) }, UI.icon('sparkles'), 'Оптимизировать'),
           UI.el('button', { class: 'btn sm ghost', onclick: () => openWorlds(instance) }, UI.icon('map'), 'Миры'),
           UI.el('button', { class: 'btn sm ghost', onclick: () => openShots(instance) }, UI.icon('image'), 'Скриншоты'),
           UI.el('button', {
@@ -731,6 +944,73 @@ window.Views.instances = (() => {
       await paint();
     }
 
+    const PERF_MODS = [
+      { slug: 'modernfix', title: 'ModernFix' },
+      { slug: 'immediatelyfast', title: 'ImmediatelyFast' },
+      { slug: 'ferrite-core', title: 'FerriteCore' },
+      { slug: 'entityculling', title: 'Entity Culling' },
+      { slug: 'memoryleakfix', title: 'Memory Leak Fix' },
+    ];
+
+    async function optimizeInstance(instance) {
+      const loader = instance.loader && instance.loader.type !== 'vanilla' ? instance.loader.type : null;
+      if (!loader) {
+        UI.toast('Оптимизация работает только в сборках с Forge, Fabric, Quilt или NeoForge', 'info', 6000);
+        return;
+      }
+      const ok = await UI.confirm(
+        'Оптимизировать сборку?',
+        `Поставлю моды производительности под Minecraft ${instance.mcVersion} (${loader}): ModernFix, ImmediatelyFast, FerriteCore, Entity Culling и Memory Leak Fix — те, что найдутся под эту версию. Уже установленные пропущу.`,
+        { okText: 'Оптимизировать' },
+      );
+      if (!ok) return;
+      let installed = [];
+      try {
+        installed = await UI.req(window.api.content.installed(instance.id));
+      } catch {
+        installed = [];
+      }
+      const have = new Set((installed.items || []).map((item) => item.projectId));
+      let added = 0;
+      const failed = [];
+      for (const mod of PERF_MODS) {
+        try {
+          const res = await UI.req(
+            window.api.content.search({
+              projectType: 'mod',
+              query: mod.title,
+              gameVersion: instance.mcVersion,
+              loader,
+              limit: 5,
+              index: 'relevance',
+              offset: 0,
+              categories: [],
+            }),
+          );
+          const hit = (res.hits || []).find((item) => item.slug === mod.slug)
+            || (res.hits || []).find((item) => String(item.title || '').toLowerCase().includes(mod.title.toLowerCase()));
+          if (!hit || have.has(hit.id)) {
+            if (!hit) failed.push(`${mod.title}: нет под эту версию`);
+            continue;
+          }
+          await UI.req(window.api.content.install(instance.id, hit.id));
+          have.add(hit.id);
+          added += 1;
+        } catch (error) {
+          failed.push(`${mod.title}: ${error.message}`);
+        }
+      }
+      await App.reloadInstances();
+      App.refresh();
+      UI.toast(
+        added
+          ? `Оптимизация: поставлено модов ${added}${failed.length ? `, пропущено ${failed.length}` : ''}`
+          : 'Ничего не поставил: моды уже стоят или их нет под эту версию',
+        added ? 'success' : 'info',
+        8000,
+      );
+    }
+
     async function diagnoseDialog(target) {
       const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '90px' } }));
       const modal = UI.modal({
@@ -740,6 +1020,20 @@ window.Views.instances = (() => {
         body,
         actions: [
           { label: 'Закрыть', kind: 'ghost' },
+          {
+            label: 'Скопировать отчёт',
+            kind: 'ghost',
+            icon: 'save',
+            onClick: async () => {
+              try {
+                const result = await UI.req(window.api.game.diagnoseReport(target.id));
+                UI.toast(`Отчёт скопирован: ${result.chars} символов`, 'success', 5000);
+              } catch (error) {
+                UI.toast(error.message, 'error');
+              }
+              return false;
+            },
+          },
           {
             label: 'Проверить снова',
             kind: 'primary',
@@ -886,6 +1180,117 @@ window.Views.instances = (() => {
 
       await paint();
       return modal;
+    }
+
+    const REPAIR_RULES = [
+      { match: 'Повреждённые jar', kind: 'broken', danger: 'Повреждённые jar переедут в корзину лаунчера — откатить можно вручную.' },
+      { match: 'Дубли модов', kind: 'duplicates', danger: 'На каждый modId останется один файл, лишние уйдут в корзину.' },
+      { match: 'Разные версии одной библиотеки', kind: 'nested', danger: 'Старые копии библиотек уйдут в корзину, останется самая новая версия.' },
+      { match: 'Мало памяти', kind: 'memory' },
+      { match: 'Отключённые моды', kind: 'disabled' },
+    ];
+
+    async function autoRepair(target) {
+      const body = UI.el('div', { class: 'stack' }, UI.el('div', { class: 'skeleton', style: { minHeight: '90px' } }));
+      UI.modal({
+        title: 'Проверить и починить',
+        subtitle: `${target.name}${target.mcVersion ? ` · ${target.mcVersion}` : ''}`,
+        wide: true,
+        body,
+        actions: [{ label: 'Закрыть', kind: 'ghost' }],
+      });
+
+      const scan = async () => {
+        try {
+          return await UI.req(window.api.game.diagnoseInstance(target.id));
+        } catch (error) {
+          UI.clear(body);
+          body.append(UI.el('div', { class: 'notice' }, UI.icon('alert'), UI.el('span', {}, error.message)));
+          return null;
+        }
+      };
+
+      const data = await scan();
+      if (!data) return;
+
+      UI.clear(body);
+      if (!data.findings.length) {
+        body.append(
+          UI.el('div', { class: 'card empty' },
+            UI.el('h3', {}, 'Всё хорошо'),
+            UI.el('p', {}, `Модов: ${data.mods}, отключено: ${data.disabled}, память: ${data.memory} МБ. Дублей, битых jar и ошибок в логе нет — сборку можно запускать.`),
+          ),
+        );
+        return;
+      }
+
+      const plan = data.findings
+        .map((finding) => ({ finding, rule: REPAIR_RULES.find((rule) => String(finding.title || '').startsWith(rule.match)) }))
+        .filter((entry) => entry.rule);
+
+      body.append(UI.el('span', { class: 'badge accent' }, `Проблем: ${data.findings.length}`));
+      const list = UI.el('div', { class: 'stack' });
+      for (const finding of data.findings) {
+        list.append(
+          UI.el('div', { class: 'notice' },
+            UI.icon(finding.level === 'error' ? 'alert' : finding.level === 'warn' ? 'info' : 'check'),
+            UI.el('div', { class: 'grow' },
+              UI.el('div', { style: { fontWeight: '600' } }, finding.title),
+              finding.detail
+                ? UI.el('div', { class: 'tiny muted', style: { marginTop: '4px', wordBreak: 'break-word' } }, finding.detail)
+                : null,
+            ),
+          ),
+        );
+      }
+      body.append(list);
+
+      if (!plan.length) {
+        body.append(UI.el('p', { class: 'tiny muted' }, 'Эти проблемы автоматически не чинятся — разберите их во вкладке «Логи».'));
+        return;
+      }
+
+      const fixAll = UI.el('button', { class: 'btn primary' }, UI.icon('check'), 'Починить всё');
+      fixAll.addEventListener('click', async () => {
+        const dangers = plan.map((entry) => entry.rule.danger).filter(Boolean);
+        if (dangers.length) {
+          const ok = await UI.confirm('Починить всё?', `${dangers.join(' ')} Лаунчер сделает копии в корзине, откатить можно вручную.`, {
+            okText: 'Починить',
+            danger: true,
+          });
+          if (!ok) return;
+        }
+        fixAll.disabled = true;
+        fixAll.textContent = 'Чиню…';
+        const done = [];
+        const failed = [];
+        for (const entry of plan) {
+          try {
+            await UI.req(window.api.game.diagnoseFix(target.id, entry.rule.kind));
+            done.push(entry.rule.kind);
+          } catch (error) {
+            failed.push(`${entry.finding.title}: ${error.message}`);
+          }
+        }
+        await App.reloadInstances();
+        App.refresh();
+        const after = await scan();
+        const remaining = after ? after.findings.length : -1;
+        UI.clear(body);
+        body.append(
+          UI.el('div', { class: 'card empty' },
+            UI.el('h3', {}, remaining === 0 ? 'Готово, проблем больше нет' : 'Починил, что смог'),
+            UI.el('p', {}, remaining === 0
+              ? `Исправлений: ${done.length}. Сборку можно запускать.`
+              : remaining > 0
+                ? `Исправлений: ${done.length}, осталось проблем: ${remaining}.`
+                : 'Исправления выполнены, но перепроверить не удалось.'),
+            failed.length ? UI.el('div', { class: 'tiny muted', style: { marginTop: '6px' } }, `Не получилось: ${failed.join('; ')}`) : null,
+          ),
+        );
+        UI.toast(remaining === 0 ? 'Сборка в порядке' : `Осталось проблем: ${remaining}`, remaining === 0 ? 'success' : 'info', 6000);
+      });
+      body.append(fixAll);
     }
 
     async function openBackups(target, world, refreshWorlds) {
@@ -1127,7 +1532,47 @@ window.Views.instances = (() => {
     return `запуск ${UI.ago(played)}`;
   }
 
-  function card(instance) {
+    const updatesCache = new Map();
+    const UPDATES_TTL = 30 * 60 * 1000;
+    const UPDATES_BATCH = 5;
+    let updatesRunning = false;
+
+    function paintUpdateBadge(instanceId, count) {
+      const badge = document.querySelector(`.upd-badge[data-id="${instanceId}"]`);
+      if (!badge) return;
+      badge.textContent = count ? `обновлений: ${count}` : '';
+      badge.classList.toggle('hidden', !count);
+    }
+
+    async function checkInstanceUpdates(instances) {
+      if (updatesRunning) return;
+      updatesRunning = true;
+      try {
+        const queue = instances.slice(0, UPDATES_BATCH);
+        for (let index = 0; index < queue.length; index += 1) {
+          const instance = queue[index];
+          if (App.state.running && App.state.running[instance.id]) continue;
+          const cached = updatesCache.get(instance.id);
+          if (cached && Date.now() - cached.time < UPDATES_TTL) {
+            paintUpdateBadge(instance.id, cached.count);
+            continue;
+          }
+          if (index > 0) await new Promise((resolve) => setTimeout(resolve, 1200));
+          try {
+            const list = await UI.req(window.api.content.updates(instance.id));
+            const count = Array.isArray(list) ? list.length : 0;
+            updatesCache.set(instance.id, { count, time: Date.now() });
+            paintUpdateBadge(instance.id, count);
+          } catch {
+            updatesCache.set(instance.id, { count: 0, time: Date.now() });
+          }
+        }
+      } finally {
+        updatesRunning = false;
+      }
+    }
+
+    function card(instance) {
     const running = App.state.running[instance.id];
     const cover = instance.coverUrl || UI.coverFor(instance.cover);
     const iconSrc = instance.iconUrl || instance.icon;
@@ -1136,6 +1581,13 @@ window.Views.instances = (() => {
     const loader = App.loaderLabel(instance.loader);
     if (loader) badges.append(UI.el('span', { class: 'badge accent', text: loader }));
     if (instance.sharedPack) badges.append(UI.el('span', { class: 'badge', text: 'общая' }));
+    const cachedUpdates = updatesCache.get(instance.id);
+    const hasUpdates = Boolean(cachedUpdates && cachedUpdates.count);
+    badges.append(UI.el('span', {
+      class: `badge accent upd-badge${hasUpdates ? '' : ' hidden'}`,
+      dataset: { id: instance.id },
+      text: hasUpdates ? `обновлений: ${cachedUpdates.count}` : '',
+    }));
 
     const playBtn = UI.el(
       'button',
@@ -1255,18 +1707,8 @@ window.Views.instances = (() => {
 
       const importButton = UI.el('button', {
         class: 'btn sm ghost',
-        onclick: async () => {
-          try {
-            const created = await UI.req(window.api.instances.importPack());
-            if (!created) return;
-            await App.reloadInstances();
-            App.refresh();
-            UI.toast(`Сборка «${created.name}» импортирована`, 'success', 7000);
-          } catch (error) {
-            UI.toast(error.message, 'error', 9000);
-          }
-        },
-      }, 'Импорт .zip');
+        onclick: () => importDialog(),
+      }, UI.icon('download'), 'Импорт');
       const existingBar = actions.firstElementChild;
       if (existingBar) existingBar.append(importButton);
       else actions.append(UI.el('div', { class: 'row', style: { gap: '8px' } }, importButton));
@@ -1289,6 +1731,7 @@ window.Views.instances = (() => {
         );
       }
       container.append(grid);
+      setTimeout(() => checkInstanceUpdates(state.instances || []), 3000);
 
       if (!state.instances.length) {
         container.append(

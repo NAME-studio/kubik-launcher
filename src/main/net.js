@@ -227,6 +227,9 @@ async function pool(items, concurrency, worker, onProgress) {
       }
       done += 1;
       if (onProgress) onProgress(done, total);
+      // Уже скачанные файлы выходят из downloadFile без единого реального await,
+      // поэтому воркеры крутят микротаски и не дают главному процессу ответить на IPC.
+      if (done % 6 === 0) await new Promise((resolve) => setImmediate(resolve));
     }
   });
   await Promise.all(workers);

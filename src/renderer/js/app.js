@@ -81,6 +81,17 @@
     return App.state.instances;
   };
 
+  let instancesRefreshTimer = null;
+  window.api.on('instances:changed', () => {
+    clearTimeout(instancesRefreshTimer);
+    instancesRefreshTimer = setTimeout(async () => {
+      const active = document.activeElement;
+      const typing = active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+      await App.reloadInstances();
+      if (!typing) App.refresh();
+    }, 250);
+  });
+
   App.currentView = () => App.views[App.state.route];
 
   App.refresh = () => {
@@ -110,6 +121,10 @@
     document.body.dataset.route = App.state.route;
     const view = App.currentView();
     if (!view) return;
+    if (typeof view.render !== 'function') {
+      if (App.state.route !== 'home') App.go('home');
+      return;
+    }
 
     if (previousView && previousView.destroy && previousView !== view) {
       try {
@@ -282,6 +297,7 @@
   App.launchInstance = async (instance) => {
     if (!instance) return;
     if (!App.requireAccount('Выберите аккаунт, чтобы играть')) return;
+    if (!App.state.running[instance.id]) App.setInstance(instance.id);
     if (App.state.running[instance.id]) {
       try {
         await UI.req(window.api.game.stop(instance.id));
@@ -1055,7 +1071,10 @@
       App.state.accounts = { current: data.accounts.current, list: data.accounts.list || [] };
       App.state.currentAccount = (data.accounts.list || []).find((a) => a.id === data.accounts.current) || null;
       App.state.instances = Array.isArray(instancesList) ? instancesList : [];
-      const wantedInstance = App.state.settings.lastInstance;
+      const played = App.state.instances
+        .filter((item) => Number(item.lastPlayed) > 0)
+        .sort((a, b) => Number(b.lastPlayed) - Number(a.lastPlayed))[0];
+      const wantedInstance = (played && played.id) || App.state.settings.lastInstance;
       const instanceExists = Boolean(wantedInstance) && App.state.instances.some((item) => item.id === wantedInstance);
       App.state.selectedInstanceId = instanceExists
         ? wantedInstance
