@@ -256,6 +256,10 @@ window.Views.contentView = (config) => {
       if (config.type === 'modpack') {
         button.disabled = true;
         button.textContent = 'Ставлю…';
+        const offPack = App.on('modpack', (payload) => {
+          const percent = Math.round(Number(payload && payload.percent) || 0);
+          button.textContent = percent > 0 ? `Ставлю ${percent}%` : 'Ставлю…';
+        });
         try {
           const result = await UI.req(window.api.content.curseModpackInstall(item.curseId, item.title));
           await App.reloadInstances();
@@ -270,6 +274,8 @@ window.Views.contentView = (config) => {
           UI.toast(error.message, 'error', 8000);
           button.disabled = false;
           button.textContent = 'Скачать';
+        } finally {
+          if (typeof offPack === 'function') offPack();
         }
         return;
       }

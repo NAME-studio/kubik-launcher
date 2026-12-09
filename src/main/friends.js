@@ -53,6 +53,44 @@ function myCode() {
   return code;
 }
 
+async function regenerateCode() {
+  const previous = String(settings().friendCode || '');
+  const fresh = makeCode();
+  store.saveSettings({ friendCode: fresh, codeVersion: CODE_VERSION });
+
+  if (!configured()) return { code: fresh, previous };
+
+  let uid = '';
+  try {
+    uid = (await auth.ensureSession()).uid || '';
+  } catch {
+    /* без сети код всё равно обновится локально */
+  }
+
+  if (previous && previous !== fresh) {
+    try {
+      await cloud.removeDoc('codes', previous);
+    } catch {
+      /* нет доступа — старый код всё равно больше не используется */
+    }
+  }
+
+  const owner = uid || myId();
+  try {
+    await cloud.patchDoc('users', owner, { uid: owner, code: fresh, updated: Date.now() });
+  } catch {
+    /* профиль обновится при следующем heartbeat */
+  }
+  try {
+    await cloud.setDoc('codes', fresh, { uid: owner, friendId: owner, at: Date.now() });
+  } catch {
+    /* справочник кодов обновится, когда правила позволят */
+  }
+
+  invalidateState();
+  return { code: fresh, previous };
+}
+
 function friendList() {
   const list = settings().friends;
   return Array.isArray(list) ? list : [];
@@ -898,6 +936,7 @@ module.exports = {
   readPack,
   myId,
   myCode,
+  regenerateCode,
   addFriend,
   removeFriend,
   setup,

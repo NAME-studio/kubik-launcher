@@ -201,6 +201,26 @@ window.Views.friends = (() => {
       me.about ? UI.el('div', { class: 'friend-about small', text: me.about }) : null,
       UI.el('div', { class: 'friends-me-label', text: 'Ваш код для друзей' }),
       codeValue,
+      UI.el('div', { class: 'row', style: { gap: '8px', alignItems: 'center', marginTop: '6px' } },
+        UI.el('button', {
+          class: 'btn sm ghost',
+          onclick: async () => {
+            const ok = await UI.confirm(
+              'Перевыпустить код?',
+              'Старый код сразу перестанет работать — друзьям нужно будет добавить вас по новому.',
+              { okText: 'Перевыпустить', danger: true },
+            );
+            if (!ok) return;
+            try {
+              const result = await UI.req(window.api.friends.regenerate());
+              UI.toast(`Новый код: ${result.code}`, 'success', 9000);
+              await refresh();
+            } catch (error) {
+              UI.toast(error.message, 'error', 8000);
+            }
+          },
+        }, UI.icon('refresh'), 'Перевыпустить'),
+      ),
     );
   }
 
