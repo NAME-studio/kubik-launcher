@@ -509,6 +509,7 @@ function registerIpc() {
 
   ipcMain.handle('friends:state', wrap(() => friends.state()));
   ipcMain.handle('friends:diagnose', wrap(() => friends.diagnose()));
+  ipcMain.handle('friends:regenerate', wrap(() => friends.regenerateCode()));
   ipcMain.handle('friends:setup', wrap(({ name, about }) => friends.setup({ name, about })));
   ipcMain.handle('friends:add', wrap(({ code }) => friends.addFriend(code)));
   ipcMain.handle('friends:remove', wrap(({ friendId }) => friends.removeFriend(friendId)));

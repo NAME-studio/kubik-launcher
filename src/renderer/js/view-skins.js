@@ -665,18 +665,47 @@ window.Views.skins = (() => {
   function galleryCard() {
     const grid = UI.el('div', { class: 'skin-gallery' });
     const status = UI.el('div', { class: 'tiny muted', text: 'Загружаю галерею…' });
+    const query = UI.el('input', {
+      class: 'input',
+      placeholder: 'Поиск в галерее по имени',
+      oninput: UI.debounce(() => paint(), 200),
+    });
+    const sort = UI.el(
+      'select',
+      { class: 'select', style: { maxWidth: '180px' } },
+      UI.el('option', { value: 'new', text: 'Сначала новые' }),
+      UI.el('option', { value: 'name', text: 'По имени' }),
+    );
+    sort.addEventListener('change', () => paint());
+    const info = UI.el('div', { class: 'tiny muted' });
+    let cache = [];
 
     const paint = async () => {
       UI.clear(grid);
-      let items = [];
       try {
-        items = await UI.req(window.api.skins.gallery());
+        cache = await UI.req(window.api.skins.gallery());
       } catch (error) {
         status.textContent = `Галерея недоступна: ${error.message}`;
+        info.textContent = '';
         return;
       }
-      status.textContent = items.length ? `Сохранено скинов: ${items.length}` : 'Галерея пуста. Сохраняйте скины кнопкой «В галерею».';
-      for (const item of items) {
+      const q = query.value.trim().toLowerCase();
+      let shown = q ? cache.filter((item) => String(item.name || '').toLowerCase().includes(q)) : cache.slice();
+      if (sort.value === 'name') {
+        shown = shown.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
+      }
+      if (!cache.length) {
+        status.textContent = 'Галерея пуста. Сохраняйте скины кнопкой «В галерею».';
+        info.textContent = '';
+        return;
+      }
+      status.textContent = '';
+      info.textContent = q ? `Найдено ${shown.length} из ${cache.length}` : `Скинов в галерее: ${cache.length}`;
+      if (!shown.length) {
+        grid.append(UI.el('div', { class: 'tiny muted', text: 'Ничего не найдено' }));
+        return;
+      }
+      for (const item of shown) {
         grid.append(
           skinTile(item.dataUrl, item.name, [
             UI.el('button', { class: 'btn sm primary', onclick: () => applySkinData(item.dataUrl) }, 'В редактор'),
@@ -708,6 +737,8 @@ window.Views.skins = (() => {
         UI.el('div', { class: 'card-title' }, UI.icon('layers'), 'Моя галерея'),
         UI.el('div', { class: 'row', style: { gap: '8px' } }, refreshBtn),
       ),
+      UI.el('div', { class: 'row', style: { gap: '8px', marginBottom: '8px', flexWrap: 'wrap' } }, query, sort),
+      info,
       status,
       grid,
     );
