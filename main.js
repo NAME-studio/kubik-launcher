@@ -1,13 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, Tray, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, Tray, clipboard, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
 
 app.setName('Kubik Launcher');
-app.setAppUserModelId('com.kubik.launcher');
+app.setAppUserModelId('ru.kubik.launcher');
 
 function bgLog(line) {
   try {
@@ -330,11 +330,16 @@ function showWindow() {
 
 function createWindow() {
   const shotSize = /^[0-9]+x[0-9]+$/.test(process.env.KUBIK_WINDOW || '') ? process.env.KUBIK_WINDOW.split('x').map(Number) : null;
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  const maxWidth = Math.max(720, area.width - 40);
+  const maxHeight = Math.max(480, area.height - 40);
+  const width = Math.min(shotSize ? shotSize[0] : 1440, maxWidth);
+  const height = Math.min(shotSize ? shotSize[1] : 900, maxHeight);
   mainWindow = new BrowserWindow({
-    width: shotSize ? shotSize[0] : 1440,
-    height: shotSize ? shotSize[1] : 900,
-    minWidth: 1200,
-    minHeight: 780,
+    width,
+    height,
+    minWidth: shotSize ? shotSize[0] : Math.min(1100, maxWidth),
+    minHeight: shotSize ? shotSize[1] : Math.min(650, maxHeight),
     center: true,
     show: false,
     frame: false,
@@ -542,6 +547,8 @@ function registerIpc() {
       root: paths.root(),
       configDir: USER_DATA,
       platform: process.platform,
+      arch: process.arch,
+      osVersion: os.release(),
       totalMemory: os.totalmem(),
       cpuCount: os.cpus().length,
     })),

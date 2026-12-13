@@ -844,6 +844,7 @@ window.Views.settings = (() => {
     const copySummary = () => {
       const text = [
         `Kubik Launcher ${info.version}`,
+        `ОС: ${info.platform === 'win32' ? 'Windows' : info.platform} ${info.osVersion || ''} (${info.arch || ''})`,
         `Electron ${info.electron}, Chromium ${info.chrome}, Node ${info.node}`,
         `Папка: ${info.root}`,
         `Ядер CPU: ${info.cpuCount}, память ПК: ${UI.bytes(info.totalMemory)}`,
@@ -863,6 +864,7 @@ window.Views.settings = (() => {
     };
 
     card.append(
+      UI.el('div', { class: 'kv' }, UI.el('span', {}, 'ОС'), UI.el('span', {}, `${info.platform === 'win32' ? 'Windows' : info.platform} ${info.osVersion || ''} · ${info.arch || ''}`)),
       UI.el('div', { class: 'kv' }, UI.el('span', {}, 'Electron'), UI.el('span', {}, info.electron)),
       UI.el('div', { class: 'kv' }, UI.el('span', {}, 'Память ПК'), UI.el('span', {}, UI.bytes(info.totalMemory))),
       UI.el('div', { class: 'kv' }, UI.el('span', {}, 'Ядер CPU'), UI.el('span', {}, String(info.cpuCount))),

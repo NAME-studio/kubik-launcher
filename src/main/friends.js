@@ -71,7 +71,10 @@ async function regenerateCode() {
     try {
       await cloud.removeDoc('codes', previous);
     } catch {
-      /* нет доступа — старый код всё равно больше не используется */
+      const pending = Array.isArray(settings().pendingCodeRemoval) ? settings().pendingCodeRemoval : [];
+      if (!pending.includes(previous)) {
+        store.saveSettings({ pendingCodeRemoval: [...pending, previous] });
+      }
     }
   }
 
@@ -190,6 +193,18 @@ async function ensureIdentity() {
     if (previousCode && previousCode !== fresh) {
       cloud.removeDoc('codes', previousCode).catch(() => {});
     }
+  }
+  const pending = Array.isArray(settings().pendingCodeRemoval) ? settings().pendingCodeRemoval : [];
+  if (pending.length) {
+    const left = [];
+    for (const code of pending) {
+      try {
+        await cloud.removeDoc('codes', code);
+      } catch {
+        left.push(code);
+      }
+    }
+    if (left.length !== pending.length) store.saveSettings({ pendingCodeRemoval: left });
   }
   try {
     await cloud.patchDoc('users', myId(), { uid, code: myCode(), updated: Date.now() });

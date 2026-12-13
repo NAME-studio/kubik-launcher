@@ -144,7 +144,7 @@
     page.style.paddingBottom = '';
     UI.clear(actions);
     head.textContent = typeof view.title === 'string' ? view.title : '';
-    kicker.textContent = view.kicker || '';
+    kicker.textContent = typeof view.kicker === 'function' ? (view.kicker() || '') : (view.kicker || '');
     updateNav();
     document.querySelector('.main').scrollTop = 0;
 
