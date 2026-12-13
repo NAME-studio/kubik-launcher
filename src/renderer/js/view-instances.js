@@ -1578,8 +1578,6 @@ window.Views.instances = (() => {
     const iconSrc = instance.iconUrl || instance.icon;
     const badges = UI.el('div', { class: 'badges' });
     badges.append(UI.el('span', { class: 'badge', text: instance.mcVersion }));
-    const loader = App.loaderLabel(instance.loader);
-    if (loader) badges.append(UI.el('span', { class: 'badge accent', text: loader }));
     if (instance.sharedPack) badges.append(UI.el('span', { class: 'badge', text: 'общая' }));
     const cachedUpdates = updatesCache.get(instance.id);
     const hasUpdates = Boolean(cachedUpdates && cachedUpdates.count);

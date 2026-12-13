@@ -1458,15 +1458,15 @@ window.Views.contentView = (config) => {
 
   return {
     title: labels.many,
-    kicker: 'Modrinth',
+    kicker: () => ((App.state.settings || {}).catalogSource === 'curse' && curseType ? 'CurseForge' : 'Modrinth'),
     render(container) {
       if (needsInstance && !s.instanceId) {
         const instance = App.instance();
         s.instanceId = instance ? instance.id : null;
       }
+      const prefs = App.state.settings || {};
+      if (curseType) s.source = prefs.catalogSource === 'curse' ? 'curse' : 'modrinth';
       if (!s.prefsApplied) {
-        const prefs = App.state.settings || {};
-        if (prefs.catalogSource === 'curse' && curseType) s.source = 'curse';
         s.hideInstalled = prefs.catalogHideInstalled === true;
         s.prefsApplied = true;
       }

@@ -810,7 +810,7 @@
         </defs>
       </svg>
       Kubik Launcher
-      <small data-version>1.3.1</small>
+      <small data-version>1.3.2</small>
     </a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">Меню</button>
     <nav class="nav" id="nav" aria-label="Основная навигация">
@@ -831,7 +831,7 @@
   <section class="hero">
     <div class="wrap">
       <div class="hero-copy">
-        <p class="eyebrow"><b data-version>1.3.1</b> Windows 10/11 · бесплатно · MIT</p>
+        <p class="eyebrow"><b data-version>1.3.2</b> Windows 10/11 · бесплатно · MIT</p>
         <h1>Майнкрафт запускается <em>за пару секунд</em></h1>
         <p class="lead">
           Kubik Launcher проверяет файлы игры один раз, кэширует Java и больше не пересчитывает хеши
@@ -842,7 +842,7 @@
           <a class="btn primary" data-download="setup" href="https://github.com/NAME-studio/kubik-launcher/releases/latest">
             Скачать установщик
           </a>
-          <a class="btn" data-download="portable" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/KubikLauncher.exe">
+          <a class="btn" data-download="portable" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.2/KubikLauncher.exe">
             Портативная версия (один exe)
           </a>
           <a class="btn" href="https://discord.gg/VCemrH6M44" rel="noopener">Discord</a>
@@ -1076,8 +1076,8 @@
           <strong>Windows показывает предупреждение?</strong> Установщик пока не подписан сертификатом, поэтому SmartScreen
           может написать «Windows защитила ваш компьютер». Нажмите «Подробнее» → «Выполнить в любом случае»
           или сверьте контрольную сумму с
-          <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/SHA256SUMS.txt">SHA256SUMS.txt</a>.
-          Проверить файл можно командой <code>certutil -hashfile KubikLauncher-Setup-<span data-version>1.3.1</span>.exe SHA256</code>.
+          <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.2/SHA256SUMS.txt">SHA256SUMS.txt</a>.
+          Проверить файл можно командой <code>certutil -hashfile KubikLauncher-Setup-<span data-version>1.3.2</span>.exe SHA256</code>.
           Установщик проверен в
           <a href="https://www.virustotal.com/gui/file/6c558ae8cf7a91a3c87ed9be9a5b291d316632918f46e3c5e6e52319afec948f">VirusTotal</a>
           (версия 1.1.9).
@@ -1096,6 +1096,20 @@
       </div>
 
       <div class="timeline">
+<article class="release">
+<div>
+<div class="ver">1.3.2</div>
+<span class="date">декабрь 2026</span>
+</div>
+<ul>
+<li><strong>Перевыпуск кода друга</strong> — кнопка в карточке кода: старый код удаляется из облака, новый регистрируется. Если сети нет, удаление повторится при следующем запуске.</li>
+<li><strong>Поиск и сортировка в «Моей галерее» скинов</strong>: по имени, «Сначала новые / По имени», счётчик «Найдено X из Y».</li>
+<li><strong>Процент установки модпаков CurseForge</strong> прямо на кнопке карточки.</li>
+<li><strong>Смена источника каталога без перезапуска</strong>; подпись страницы меняется на CurseForge или Modrinth.</li>
+<li><strong>Окно помещается на 1366×768 и при масштабе 125%</strong> — проверено также 1280×720 и 1024×640.</li>
+<li>Диагностика показывает версию Windows и разрядность; AUMID выровнен с appId; убран дубль загрузчика на карточках сборок.</li>
+</ul>
+</article>
 <article class="release">
 <div>
 <div class="ver">1.3.1</div>
@@ -1415,7 +1429,7 @@
       <h4>Ссылки</h4>
       <a href="https://github.com/NAME-studio/kubik-launcher">Исходники</a>
       <a href="https://github.com/NAME-studio/kubik-launcher/releases">Релизы</a>
-      <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.1/SHA256SUMS.txt">Контрольные суммы</a>
+      <a data-download="sums" href="https://github.com/NAME-studio/kubik-launcher/releases/download/v1.3.2/SHA256SUMS.txt">Контрольные суммы</a>
       <a href="https://github.com/NAME-studio/kubik-launcher/issues/new?template=bug_report.yml">Сообщить о баге</a>
       <a href="https://discord.gg/VCemrH6M44" rel="noopener">Discord</a>
       <a href="privacy.html">Конфиденциальность</a>
@@ -1454,7 +1468,7 @@
 
   (function () {
     var REPO = 'NAME-studio/kubik-launcher';
-    var FALLBACK_VERSION = '1.3.1';
+    var FALLBACK_VERSION = '1.3.2';
 
     var setVersion = function (version) {
       if (!version) return;
